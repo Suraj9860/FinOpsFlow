@@ -1,0 +1,15 @@
+{
+  "rows": 538856,
+  "totals_by_currency": {
+    "USD": [
+      538856,
+      "11835614.87",
+      "11438557.02"
+    ]
+  },
+  "reconciliation": "passed",
+  "csv_bytes": 43048839,
+  "parquet_bytes": 2820925,
+  "build_seconds": 19.351,
+  "monthly_query_seconds": 0.058657
+}

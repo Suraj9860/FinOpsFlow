@@ -6,3 +6,12 @@ data/raw/*
 !data/raw/.gitkeep
 data/cleaned/*
 !data/cleaned/.gitkeep
+# Generated analytical database
+database/*.duckdb
+database/*.duckdb.wal
+
+# Generated processed datasets
+data/processed/*.parquet
+
+# Temporary validation reports
+reports/billing_audit/review_rows.csv
