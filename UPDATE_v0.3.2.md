@@ -1,0 +1,2 @@
+# v0.3.2 update
+Copy common/ and dashboards/ into the existing repository, merging folders and replacing only the two assigned dashboard.py files. Keep app.py and other teammates' files. Requires the existing warehouse built with src/build_warehouse.py. Run python -m streamlit run app.py. Add duckdb and pyarrow to requirements.txt if absent. The new pages query billing in read-only mode; no changes to original CSV. Synthetic data only. Restart Streamlit after rebuilding the warehouse. Runtime verification on Windows pending.
