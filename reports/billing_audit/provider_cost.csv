@@ -1,0 +1,4 @@
+BillingCurrency,ProviderName,BilledCost,EffectiveCost
+USD,AWS,3970175.23,3837480.47
+USD,Azure,4028688.34,3894907.01
+USD,GCP,3836751.30,3706169.54

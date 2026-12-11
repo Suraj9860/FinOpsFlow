@@ -1,0 +1,6 @@
+BillingCurrency,BusinessUnit,BilledCost,EffectiveCost
+USD,Analytics,2396831.54,2316378.60
+USD,Engineering,2519982.74,2431848.31
+USD,Operations,2338633.20,2257817.98
+USD,Product,2209360.74,2137553.71
+USD,Shared Services,2370806.65,2294958.42

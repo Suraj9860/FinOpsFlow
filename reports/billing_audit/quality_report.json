@@ -1,0 +1,12 @@
+{
+  "rows": 538856,
+  "columns": 10,
+  "blank_cells": 0,
+  "exact_duplicate_rows": 0,
+  "invalid_dates": 0,
+  "invalid_BilledCost": 0,
+  "invalid_EffectiveCost": 0,
+  "rows_requiring_review": 0,
+  "source": "C:\\Users\\suraj\\OneDrive\\Documents\\FinOpsFlow\\FinOpsFlow\\data\\FinOpsFlow_Billing.csv",
+  "data_type": "synthetic development billing"
+}
