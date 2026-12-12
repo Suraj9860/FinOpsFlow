@@ -1,0 +1,3 @@
+# v0.3.4 - Period comparison
+Copy files into the existing repository on your feature branch. Review app.py if teammates changed navigation. No dataset or database changes. Run python -m unittest discover -s tests -p test_period_metrics.py then python -m streamlit run app.py.
+Previous period means the immediately preceding equal number of calendar days, not necessarily a calendar month. Monthly growth compares consecutive complete calendar months. Quarterly totals respect selected dates. YTD uses the selected end date and selected providers/currency. Missing or nonpositive comparison baselines show N/A. Coverage bounds are not proof of complete daily ingestion. Synthetic data only.

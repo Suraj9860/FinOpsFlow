@@ -1,5 +1,7 @@
 import streamlit as st
 import plotly.express as px
+import pandas as pd
+from common.period_metrics import complete_months, growth_percent, previous_window
 from common.sql_analytics import filters, query, aggregate
 from common.presentation import COLORS, money, metric, chart
 
@@ -23,6 +25,30 @@ metric(cols[0],'Average daily effective cost',k.effective/days,currency)
 cols[1].metric('Billing records',f'{int(k.records):,}')
 cols[2].metric('Cloud providers',len(providers))
 st.caption('Billed minus effective cost is an accounting difference, not verified savings.')
+st.subheader('Period comparison')
+full = complete_months(monthly, params[1], params[2])
+prev_start, prev_end = previous_window(params[1], params[2])
+prior = query('SELECT count(*) AS records, sum(EffectiveCost) AS effective FROM billing'+where, (currency, prev_start, prev_end, *params[3:]), rev).iloc[0]
+bounds = query('SELECT min(ChargePeriodStart) AS lo, max(ChargePeriodStart) AS hi FROM billing WHERE BillingCurrency=? AND ProviderName IN ('+','.join('?' for _ in params[3:])+')', (currency,*params[3:]), rev).iloc[0]
+a,b,c = st.columns(3)
+change = growth_percent(full.iloc[-1].effective, full.iloc[-2].effective) if len(full)>=2 and full.iloc[-1].category.to_period('M')-1 == full.iloc[-2].category.to_period('M') else None
+a.metric('Latest complete month growth', f'{change:+.2f}%' if change is not None else 'N/A')
+comparison = growth_percent(k.effective, prior.effective) if prior.records and pd.notna(bounds.lo) and bounds.lo.date()<=prev_start else None
+b.metric('Previous equal-length period growth', f'{comparison:+.2f}%' if comparison is not None else 'N/A', help=f'Comparison: {prev_start} to {prev_end}; unavailable if history is insufficient or baseline is nonpositive.')
+ytd_start = params[2].replace(month=1,day=1)
+ytd = query('SELECT count(*) AS records,sum(EffectiveCost) AS effective FROM billing'+where,(currency,ytd_start,params[2],*params[3:]),rev).iloc[0]
+if ytd.records and pd.notna(bounds.lo) and bounds.lo.date()<=ytd_start:
+    metric(c,'YTD effective cost',ytd.effective,currency)
+else:
+    c.metric('YTD effective cost','N/A')
+st.caption('YTD uses January 1 through the selected end date, independent of the selected start date. Comparisons use selected providers and currency; missing history is not treated as zero.')
+quarterly = monthly.assign(quarter=monthly.category.dt.to_period('Q').astype(str)).groupby('quarter',as_index=False)[['billed','effective']].sum()
+chart(px.bar(quarterly,x='quarter',y=['billed','effective'],barmode='group',title='Quarterly expenditure (selected dates; edge quarters may be partial)',labels={'quarter':'Quarter','value':f'Cost ({currency})'},color_discrete_sequence=['#38BDF8','#A78BFA']))
+if not full.empty:
+    low=full.loc[full.effective.idxmin()]
+    st.write(f'Lowest complete-month effective cost: **{low.category:%B %Y}** ({money(low.effective,currency)}).')
+if change is not None and change>0:
+    st.write('Recommended investigation: compare service and resource spending in the latest two complete months to identify growth drivers.')
 chart(px.line(monthly,x='category',y=['billed','effective'],markers=True,title='Monthly cloud expenditure',labels={'category':'Billing month','value':f'Cost ({currency})','variable':'Cost measure'},color_discrete_sequence=['#38BDF8','#A78BFA']))
 a,b=st.columns(2)
 with a:

@@ -1,6 +1,7 @@
 import streamlit as st
 import plotly.express as px
 import plotly.graph_objects as go
+from common.presentation import COLORS
 from common.sql_analytics import filters, aggregate, query
 from common.presentation import chart, money
 
@@ -24,10 +25,10 @@ flow=query(f'SELECT ProviderName AS provider, BusinessUnit AS unit, sum({col}) A
 positive=flow[flow.cost>0]
 if not positive.empty:
     p=list(positive.provider.unique()); u=list(positive.unit.unique())
-    chart(go.Figure(go.Sankey(node=dict(label=p+u,pad=18),link=dict(source=[p.index(x) for x in positive.provider],target=[len(p)+u.index(x) for x in positive.unit],value=positive.cost.tolist()))).update_layout(title=f'Provider to business unit ({currency})'),420)
+    chart(go.Figure(go.Sankey(node=dict(label=p+u,pad=18,color=[COLORS.get(x,"#64748B") for x in p]+["#64748B"]*len(u)),link=dict(source=[p.index(x) for x in positive.provider],target=[len(p)+u.index(x) for x in positive.unit],value=positive.cost.tolist(),color=[COLORS.get(x,"#64748B") for x in positive.provider],hovertemplate="%{source.label} to %{target.label}: %{value:,.2f} "+currency+"<extra></extra>"))).update_layout(title=f'Provider to business unit ({currency})'),420)
     st.caption('Positive net provider-to-unit flows only; zero and negative net flows are excluded from Sankey. This is not customer-level allocation.')
 st.subheader('Billed / effective cost bridge')
 k=query('SELECT sum(BilledCost) AS billed,sum(EffectiveCost) AS effective FROM billing'+where,params,rev).iloc[0]
 if k.billed is not None and __import__('pandas').notna(k.billed):
-    chart(go.Figure(go.Waterfall(x=['Billed cost','Accounting difference','Effective cost'],measure=['absolute','relative','total'],y=[k.billed,k.effective-k.billed,0])).update_layout(yaxis_title=f'Cost ({currency})'),350)
+    chart(go.Figure(go.Waterfall(x=['Billed cost','Accounting difference','Effective cost'],measure=['absolute','relative','total'],y=[k.billed,k.effective-k.billed,0],text=[money(k.billed,currency),money(k.effective-k.billed,currency),money(k.effective,currency)],textposition="outside")).update_layout(yaxis_title=f'Cost ({currency})',yaxis=dict(autorange=True)).update_traces(cliponaxis=False),350)
     st.caption('Accounting bridge only; the difference is not necessarily realized savings.')
