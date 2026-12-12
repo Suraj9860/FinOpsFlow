@@ -1,19 +1,33 @@
 import streamlit as st
 import plotly.express as px
-from common.sql_analytics import filters, aggregate
+import plotly.graph_objects as go
+from common.sql_analytics import filters, aggregate, query
+from common.presentation import chart, money
 
 st.title('Cloud Cost Analysis')
-st.caption('Synthetic development billing | Net effective costs include credits')
-ctx=filters()
-currency=ctx[3]
-metric=st.radio('Cost measure',['effective','billed'],horizontal=True)
-for tab, dimension in zip(st.tabs(['Services','Regions','Departments','Resources','Charge categories']), ['ServiceName','RegionName','BusinessUnit','ResourceId','ChargeCategory']):
+st.caption('Synthetic development billing | Net costs include credits')
+ctx=filters(); where,params,rev,currency=ctx
+measure=st.radio('Cost measure',['effective','billed'],horizontal=True)
+limit=st.selectbox('Number of categories',[10,20,50])
+for tab,dimension in zip(st.tabs(['Services','Regions','Departments','Resources','Charge categories']),['ServiceName','RegionName','BusinessUnit','ResourceId','ChargeCategory']):
     with tab:
-        data=aggregate(dimension,ctx).sort_values(metric,ascending=False)
+        data=aggregate(dimension,ctx).sort_values(measure,ascending=False)
         if data.empty: st.warning('No matching records'); continue
-        top=data.head(10)
-        st.plotly_chart(px.bar(top,x=metric,y='category',orientation='h',title=f'Top 10 by {metric} cost ({currency})').update_yaxes(autorange='reversed'),use_container_width=True)
-        lead=top.iloc[0]
-        st.write(f'Highest net {metric} cost: {lead.category} — {currency} {lead[metric]:,.2f}.')
-        st.dataframe(data,use_container_width=True,hide_index=True)
+        top=data.head(limit)
+        chart(px.bar(top,x=measure,y='category',orientation='h',color=measure,color_continuous_scale='Blues',title=f'Top {len(top)} by {measure} cost',labels={'category':dimension,measure:f'Cost ({currency})'}).update_yaxes(autorange='reversed'),max(340,min(950,len(top)*24+100)))
+        st.write(f'Highest net cost: **{top.iloc[0].category}** — {money(top.iloc[0][measure],currency)}.')
+        st.dataframe(data,hide_index=True,use_container_width=True)
         st.download_button('Export summary',data.to_csv(index=False),f'{dimension}_cost.csv','text/csv',key=dimension)
+st.subheader('Cost allocation flow')
+col={'effective':'EffectiveCost','billed':'BilledCost'}[measure]
+flow=query(f'SELECT ProviderName AS provider, BusinessUnit AS unit, sum({col}) AS cost FROM billing'+where+' GROUP BY 1,2',params,rev)
+positive=flow[flow.cost>0]
+if not positive.empty:
+    p=list(positive.provider.unique()); u=list(positive.unit.unique())
+    chart(go.Figure(go.Sankey(node=dict(label=p+u,pad=18),link=dict(source=[p.index(x) for x in positive.provider],target=[len(p)+u.index(x) for x in positive.unit],value=positive.cost.tolist()))).update_layout(title=f'Provider to business unit ({currency})'),420)
+    st.caption('Positive net provider-to-unit flows only; zero and negative net flows are excluded from Sankey. This is not customer-level allocation.')
+st.subheader('Billed / effective cost bridge')
+k=query('SELECT sum(BilledCost) AS billed,sum(EffectiveCost) AS effective FROM billing'+where,params,rev).iloc[0]
+if k.billed is not None and __import__('pandas').notna(k.billed):
+    chart(go.Figure(go.Waterfall(x=['Billed cost','Accounting difference','Effective cost'],measure=['absolute','relative','total'],y=[k.billed,k.effective-k.billed,0])).update_layout(yaxis_title=f'Cost ({currency})'),350)
+    st.caption('Accounting bridge only; the difference is not necessarily realized savings.')

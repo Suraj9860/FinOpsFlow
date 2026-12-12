@@ -2,7 +2,7 @@ import streamlit as st
 from pathlib import Path
 
 st.set_page_config(page_title="FinOpsFlow", layout="wide")
-st.sidebar.title("FinOpsFlow v0.2.2")
+st.sidebar.title("FinOpsFlow v0.3.3")
 pages = [
     st.Page("dashboards/01_Executive_Overview/dashboard.py", title="Executive Overview", url_path="executive_overview", default=True),
     st.Page("dashboards/02_Cloud_Cost_Analysis/dashboard.py", title="Cloud Cost Analysis", url_path="cloud_cost_analysis", default=False),
