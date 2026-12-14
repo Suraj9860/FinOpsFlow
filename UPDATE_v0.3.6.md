@@ -1,0 +1,2 @@
+# Cost Optimization backup dashboard
+Apply on feature/executive-cloud-cost after v0.3.5. Review app.py and the existing Member 4 file before replacement. No changes to other dashboards or data. Run python -m unittest discover -s tests -p test_optimization.py then python -m streamlit run app.py. Uses existing read-only billing warehouse. Recommendations are investigation priorities; savings are hypothetical. No utilization data. Runtime not tested in build environment.
