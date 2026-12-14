@@ -1,0 +1,2 @@
+# v0.3.7
+Apply over v0.3.6 on your feature branch. Review app.py before replacing shared navigation. No data changes. Service recommendations are investigation prompts, not verified savings. Priority bands are based on spend share only. Reset clears local drill-down filters, not sidebar filters. Run python -m unittest discover -s tests then python -m streamlit run app.py. Verify both updated pages, filter reset and savings calculator manually.

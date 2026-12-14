@@ -3,7 +3,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 from common.presentation import COLORS
 from common.sql_analytics import filters, aggregate, query
-from common.presentation import chart, money
+from common.presentation import chart, money, compact
 from common.drilldown import narrow, concentration
 
 st.title('Cloud Cost Analysis')
@@ -11,10 +11,19 @@ st.caption('Synthetic development billing | Net costs include credits')
 ctx=filters(); where,params,rev,currency=ctx
 st.subheader('Resource drill-down')
 st.caption('Filters apply to every chart and export on this page. Empty selection means all available values.')
-for dimension, label in [('ServiceName','Services'), ('RegionName','Regions'), ('BusinessUnit','Business units'), ('ResourceId','Resources')]:
+dimensions=[('ServiceName','Services'), ('RegionName','Regions'), ('BusinessUnit','Business units'), ('ResourceId','Resources')]
+def reset_drill():
+    for dimension,_ in dimensions:
+        st.session_state.pop('drill_'+dimension,None)
+st.button('Reset drill-down filters',on_click=reset_drill)
+columns=st.columns(2)
+for i,(dimension,label) in enumerate(dimensions):
     where,params,rev,currency=ctx
     options=query(f'SELECT DISTINCT {dimension} FROM billing'+where+' ORDER BY 1',params,rev).iloc[:,0].tolist()
-    selected=st.multiselect(label,options,key='drill_'+dimension)
+    key='drill_'+dimension
+    if key in st.session_state:
+        st.session_state[key]=[x for x in st.session_state[key] if x in options]
+    selected=columns[i%2].multiselect(label,options,key=key,placeholder='All '+label.lower())
     ctx=narrow(ctx,dimension,selected)
 where,params,rev,currency=ctx
 measure=st.radio('Cost measure',['effective','billed'],horizontal=True)
@@ -25,7 +34,7 @@ if resources.empty:
 resources=resources.sort_values(measure,ascending=False)
 share=concentration(resources[measure])
 a,b,c=st.columns(3)
-a.metric('Net selected cost',money(resources[measure].sum(),currency))
+a.metric('Net selected cost',compact(resources[measure].sum(),currency),help=money(resources[measure].sum(),currency))
 b.metric('Provider/service/resource groups',f'{len(resources):,}')
 c.metric('Top 5 positive cost share',f'{share:.1f}%' if share is not None else 'N/A')
 st.caption('Concentration denominator is the sum of positive net resource-group costs; negative groups are excluded only from this percentage.')

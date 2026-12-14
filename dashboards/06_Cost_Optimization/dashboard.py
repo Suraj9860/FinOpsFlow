@@ -2,7 +2,8 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 from common.sql_analytics import filters, query, aggregate
-from common.optimization import scenario, growth
+from common.optimization import scenario, growth, recommendation, priority_band
+from common.presentation import compact, COLORS
 
 st.title('Cost Optimization')
 st.caption('Synthetic development billing | Investigation priorities, not verified savings')
@@ -15,23 +16,37 @@ if pd.isna(summary.net):
 services = query(f'SELECT ProviderName AS provider, ServiceName AS service, sum(EffectiveCost) AS cost FROM billing {where} GROUP BY 1,2 ORDER BY cost DESC', params, rev)
 resources = query(f'SELECT ProviderName AS provider, ServiceName AS service, ResourceId AS resource, sum(EffectiveCost) AS cost FROM billing {where} GROUP BY 1,2,3 ORDER BY cost DESC', params, rev)
 a,b,c = st.columns(3)
-a.metric('Net effective cost', money(summary.net)); b.metric('Positive charge cost', money(summary.positive)); c.metric('Net credit category cost', money(summary.credits))
+for col,label,value in [(a,'Net effective cost',summary.net),(b,'Positive charge cost',summary.positive),(c,'Net credit category cost',summary.credits)]:
+    col.metric(label,compact(value,currency),help=money(value))
+
+def show_table(data):
+    config = {}
+    for name in data.columns:
+        if name in ('cost','billed','effective','previous','current','change'):
+            config[name]=st.column_config.NumberColumn(name.title(),format=f'{currency} %.2f')
+        elif name in ('share_pct','growth_pct'):
+            config[name]=st.column_config.NumberColumn(name.replace('_pct',' (%)').title(),format='%.2f%%')
+    st.dataframe(data, column_config=config, hide_index=True, use_container_width=True)
 st.subheader('Optimization investigation priorities')
 positive = services[services.cost>0].copy()
 if not positive.empty:
     positive['share_pct'] = positive.cost / positive.cost.sum()*100
     positive['priority'] = range(1,len(positive)+1)
-    positive['action'] = 'Review utilization, demand and pricing before changing capacity'
+    positive['action'] = positive.service.map(recommendation)
+    positive['investigation_band'] = positive.share_pct.map(priority_band)
+    st.caption('Investigation bands by positive net service cost share: High ≥10%, Medium ≥5%, Low <5%. Not a risk or savings score.')
     positive['label'] = positive.provider + ' / ' + positive.service
-    st.plotly_chart(px.bar(positive.head(10).sort_values('cost'), x='cost', y='label', color='provider', orientation='h', labels={'cost':f'Effective cost ({currency})','label':'Service'}, color_discrete_map={'AWS':'#FF9900','Azure':'#38BDF8','GCP':'#34D399'}), use_container_width=True)
+    st.plotly_chart(px.bar(positive.head(10).sort_values('cost'), x='cost', y='label', color='provider', orientation='h', labels={'cost':f'Effective cost ({currency})','label':'Service'}, color_discrete_map=COLORS).update_yaxes(categoryorder='array',categoryarray=positive.head(10).sort_values('cost').label.tolist()), use_container_width=True)
     top=positive.iloc[0]
     st.write(f"Highest priority by positive net service cost: **{top.label}** ({money(top.cost)}; {top.share_pct:.1f}% of positive net service costs).")
-    st.dataframe(positive.drop(columns='label'), use_container_width=True)
+    show_table(positive.drop(columns='label'))
     st.download_button('Export investigation priorities', positive.drop(columns='label').to_csv(index=False), 'optimization_priorities.csv','text/csv')
 st.subheader('Provider comparison')
-st.dataframe(aggregate('ProviderName',ctx),use_container_width=True)
+providers=aggregate('ProviderName',ctx)
+st.plotly_chart(px.bar(providers,x='category',y=['billed','effective'],barmode='group',labels={'category':'Provider','value':f'Cost ({currency})','variable':'Cost measure'}),use_container_width=True)
+show_table(providers)
 st.subheader('Highest-cost resources')
-st.dataframe(resources.head(20),use_container_width=True)
+show_table(resources.head(20))
 st.download_button('Export resource costs',resources.to_csv(index=False),'optimization_resources.csv','text/csv')
 st.subheader('Service growth drivers')
 monthly=query(f"SELECT date_trunc('month',ChargePeriodStart) AS month, ProviderName AS provider, ServiceName AS service, sum(EffectiveCost) AS cost FROM billing {where} GROUP BY 1,2,3 ORDER BY 1",params,rev)
@@ -43,11 +58,15 @@ if len(complete)>=2:
     if not p.empty and not q.empty:
         comparison=pd.concat([p.rename('previous'),q.rename('current')],axis=1).fillna(0).reset_index(); comparison['change']=comparison.current-comparison.previous; comparison['growth_pct']=[growth(c,p) for c,p in zip(comparison.current,comparison.previous)]
         st.caption(f'{cur} versus {prev}; absent service groups treated as zero within observed months.')
-        st.dataframe(comparison.sort_values('change',ascending=False),use_container_width=True)
+        show_table(comparison.sort_values('change',ascending=False))
     else: st.info('Both months require billing observations.')
 else: st.info('Select at least two complete calendar months.')
 st.subheader('Savings scenario calculator')
 if not positive.empty:
     choice=st.selectbox('Service to investigate',positive.label.tolist()); base=positive.loc[positive.label==choice,'cost'].iloc[0]; pct=st.slider('Hypothetical cost reduction (%)',0,50,10)
-    st.metric('Illustrative reduction for selected period',money(scenario(base,pct)))
+    reduction=scenario(base,pct)
+    from decimal import Decimal
+    left,right=st.columns(2)
+    left.metric('Illustrative reduction',money(reduction))
+    right.metric('Projected remaining cost',money(Decimal(str(base))-reduction))
     st.caption('Scenario only. Assumes a proportional reduction in positive net service cost; not a forecast or verified savings. Utilization and contractual pricing are not available.')
