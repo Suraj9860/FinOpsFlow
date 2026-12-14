@@ -4,11 +4,36 @@ import plotly.graph_objects as go
 from common.presentation import COLORS
 from common.sql_analytics import filters, aggregate, query
 from common.presentation import chart, money
+from common.drilldown import narrow, concentration
 
 st.title('Cloud Cost Analysis')
 st.caption('Synthetic development billing | Net costs include credits')
 ctx=filters(); where,params,rev,currency=ctx
+st.subheader('Resource drill-down')
+st.caption('Filters apply to every chart and export on this page. Empty selection means all available values.')
+for dimension, label in [('ServiceName','Services'), ('RegionName','Regions'), ('BusinessUnit','Business units'), ('ResourceId','Resources')]:
+    where,params,rev,currency=ctx
+    options=query(f'SELECT DISTINCT {dimension} FROM billing'+where+' ORDER BY 1',params,rev).iloc[:,0].tolist()
+    selected=st.multiselect(label,options,key='drill_'+dimension)
+    ctx=narrow(ctx,dimension,selected)
+where,params,rev,currency=ctx
 measure=st.radio('Cost measure',['effective','billed'],horizontal=True)
+resources=query('SELECT ProviderName AS provider, ServiceName AS service, ResourceId AS resource, sum(BilledCost) AS billed, sum(EffectiveCost) AS effective, count(*) AS records FROM billing'+where+' GROUP BY 1,2,3',params,rev)
+if resources.empty:
+    st.warning('No matching billing records. Adjust your filters.')
+    st.stop()
+resources=resources.sort_values(measure,ascending=False)
+share=concentration(resources[measure])
+a,b,c=st.columns(3)
+a.metric('Net selected cost',money(resources[measure].sum(),currency))
+b.metric('Provider/service/resource groups',f'{len(resources):,}')
+c.metric('Top 5 positive cost share',f'{share:.1f}%' if share is not None else 'N/A')
+st.caption('Concentration denominator is the sum of positive net resource-group costs; negative groups are excluded only from this percentage.')
+if share is not None:
+    lead=resources.iloc[0]
+    st.write(f'Investigate {lead.provider} / {lead.service} / {lead.resource}: {money(lead[measure],currency)}. Compare usage and pricing before proposing savings.')
+st.dataframe(resources.head(20),hide_index=True,use_container_width=True)
+st.download_button('Export filtered resource summary',resources.to_csv(index=False),'filtered_resource_cost.csv','text/csv')
 limit=st.selectbox('Number of categories',[10,20,50])
 for tab,dimension in zip(st.tabs(['Services','Regions','Departments','Resources','Charge categories']),['ServiceName','RegionName','BusinessUnit','ResourceId','ChargeCategory']):
     with tab:
