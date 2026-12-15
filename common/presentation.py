@@ -16,4 +16,4 @@ def metric(col, label, value, currency):
 
 def chart(fig, height=340):
     fig.update_layout(height=height,margin=dict(l=15,r=15,t=55,b=15),legend_title_text='')
-    st.plotly_chart(fig,use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
