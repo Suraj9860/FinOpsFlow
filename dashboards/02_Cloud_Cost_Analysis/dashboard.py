@@ -41,7 +41,7 @@ st.caption('Concentration denominator is the sum of positive net resource-group 
 if share is not None:
     lead=resources.iloc[0]
     st.write(f'Investigate {lead.provider} / {lead.service} / {lead.resource}: {money(lead[measure],currency)}. Compare usage and pricing before proposing savings.')
-st.dataframe(resources.head(20),hide_index=True,use_container_width=True)
+st.dataframe(resources.head(20),hide_index=True,width="stretch")
 st.download_button('Export filtered resource summary',resources.to_csv(index=False),'filtered_resource_cost.csv','text/csv')
 limit=st.selectbox('Number of categories',[10,20,50])
 for tab,dimension in zip(st.tabs(['Services','Regions','Departments','Resources','Charge categories']),['ServiceName','RegionName','BusinessUnit','ResourceId','ChargeCategory']):
@@ -51,7 +51,7 @@ for tab,dimension in zip(st.tabs(['Services','Regions','Departments','Resources'
         top=data.head(limit)
         chart(px.bar(top,x=measure,y='category',orientation='h',color=measure,color_continuous_scale='Blues',title=f'Top {len(top)} by {measure} cost',labels={'category':dimension,measure:f'Cost ({currency})'}).update_yaxes(autorange='reversed'),max(340,min(950,len(top)*24+100)))
         st.write(f'Highest net cost: **{top.iloc[0].category}** — {money(top.iloc[0][measure],currency)}.')
-        st.dataframe(data,hide_index=True,use_container_width=True)
+        st.dataframe(data,hide_index=True,width="stretch")
         st.download_button('Export summary',data.to_csv(index=False),f'{dimension}_cost.csv','text/csv',key=dimension)
 st.subheader('Cost allocation flow')
 col={'effective':'EffectiveCost','billed':'BilledCost'}[measure]

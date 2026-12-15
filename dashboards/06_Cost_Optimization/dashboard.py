@@ -26,7 +26,7 @@ def show_table(data):
             config[name]=st.column_config.NumberColumn(name.title(),format=f'{currency} %.2f')
         elif name in ('share_pct','growth_pct'):
             config[name]=st.column_config.NumberColumn(name.replace('_pct',' (%)').title(),format='%.2f%%')
-    st.dataframe(data, column_config=config, hide_index=True, use_container_width=True)
+    st.dataframe(data, column_config=config, hide_index=True, width="stretch")
 st.subheader('Optimization investigation priorities')
 positive = services[services.cost>0].copy()
 if not positive.empty:
@@ -36,14 +36,14 @@ if not positive.empty:
     positive['investigation_band'] = positive.share_pct.map(priority_band)
     st.caption('Investigation bands by positive net service cost share: High ≥10%, Medium ≥5%, Low <5%. Not a risk or savings score.')
     positive['label'] = positive.provider + ' / ' + positive.service
-    st.plotly_chart(px.bar(positive.head(10).sort_values('cost'), x='cost', y='label', color='provider', orientation='h', labels={'cost':f'Effective cost ({currency})','label':'Service'}, color_discrete_map=COLORS).update_yaxes(categoryorder='array',categoryarray=positive.head(10).sort_values('cost').label.tolist()), use_container_width=True)
+    st.plotly_chart(px.bar(positive.head(10).sort_values('cost'), x='cost', y='label', color='provider', orientation='h', labels={'cost':f'Effective cost ({currency})','label':'Service'}, color_discrete_map=COLORS).update_yaxes(categoryorder='array',categoryarray=positive.head(10).sort_values('cost').label.tolist()), width="stretch")
     top=positive.iloc[0]
     st.write(f"Highest priority by positive net service cost: **{top.label}** ({money(top.cost)}; {top.share_pct:.1f}% of positive net service costs).")
     show_table(positive.drop(columns='label'))
     st.download_button('Export investigation priorities', positive.drop(columns='label').to_csv(index=False), 'optimization_priorities.csv','text/csv')
 st.subheader('Provider comparison')
 providers=aggregate('ProviderName',ctx)
-st.plotly_chart(px.bar(providers,x='category',y=['billed','effective'],barmode='group',labels={'category':'Provider','value':f'Cost ({currency})','variable':'Cost measure'}),use_container_width=True)
+st.plotly_chart(px.bar(providers,x='category',y=['billed','effective'],barmode='group',labels={'category':'Provider','value':f'Cost ({currency})','variable':'Cost measure'}),width="stretch")
 show_table(providers)
 st.subheader('Highest-cost resources')
 show_table(resources.head(20))
