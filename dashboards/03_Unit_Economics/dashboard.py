@@ -2,25 +2,116 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 from common.sql_analytics import filters, query
-from common.remaining_metrics import telemetry, allocate, anomalies
+from common.presentation import chart, compact, money
+from common.unit_economics import daily_economics, summarize, totals, monthly_changes, export_table
+
+st.title("Unit Economics")
+st.caption("Cloud efficiency per unit of business activity")
+st.warning("Simulated 2025 operational telemetry. These are scenario results, not measured customer economics.")
 where, params, rev, currency = filters()
-def q(select, suffix=''):
-    return query('SELECT '+select+' FROM billing '+where+' '+suffix,params,rev)
-st.title('Unit Economics')
-st.warning('Synthetic operational telemetry: illustrative only. User-days are not unique customers. All selected cloud costs are allocated by premium user share; this is an assumption.')
-d=q('ChargePeriodStart AS day, sum(EffectiveCost) AS cost','GROUP BY 1 ORDER BY 1')
-if d.empty: st.info('No billing records'); st.stop()
-d['day']=pd.to_datetime(d.day)
-t=telemetry(pd.DatetimeIndex(d.day)); d=d.merge(t,on='day',validate='one_to_one')
-d['premium_cost']=d.cost*d.premium/d.active
-d['cost_per_active_user_day']=d.cost/d.active
-d['cost_per_premium_user_day']=d.premium_cost/d.premium
-d['cost_per_api_call']=d.cost/d.api_calls
-c=st.columns(3)
-c[0].metric('Cost / active user-day',f'{currency} {d.cost.sum()/d.active.sum():.4f}')
-c[1].metric('Allocated cost / premium user-day',f'{currency} {d.premium_cost.sum()/d.premium.sum():.4f}')
-c[2].metric('Cost / API call',f'{currency} {d.cost.sum()/d.api_calls.sum():.5f}')
-st.plotly_chart(px.line(d,x='day',y=['cost_per_active_user_day','cost_per_premium_user_day']),width='stretch')
-st.caption('Premium revenue is simulated at 2.50 USD per premium user-day. Cloud contribution is not full profitability; provider filters select only part of infrastructure costs.')
-if currency=='USD': st.metric('Illustrative premium cloud contribution',f'USD {d.revenue.sum()-d.premium_cost.sum():,.2f}')
-st.dataframe(d,width='stretch'); st.download_button('Export unit economics',d.to_csv(index=False),'unit_economics.csv','text/csv')
+billing = query("SELECT ChargePeriodStart AS day, sum(EffectiveCost) AS cost FROM billing"+where+
+                " GROUP BY 1 ORDER BY 1", params, rev)
+if billing.empty:
+    st.info("No billing observations match the filters.")
+    st.stop()
+
+all_providers = query("SELECT DISTINCT ProviderName FROM billing WHERE BillingCurrency=?",
+                      (currency,), rev).iloc[:,0].tolist()
+full_provider_scope = set(params[3:]) == set(all_providers)
+revenue_enabled = currency == "USD" and full_provider_scope
+
+with st.expander("Simulation assumptions", expanded=True):
+    a,b,c = st.columns(3)
+    multiplier = a.slider("Premium relative cost intensity", 1.0, 5.0, 2.0, .25,
+                          help="1 = equal cost per user-day. 2 = premium user-days receive twice the allocation weight.")
+    granularity = b.selectbox("Trend interval", ["Daily","Weekly","Monthly"], index=2)
+    price = c.number_input("Revenue per premium user-day (USD)", min_value=0.0,
+                          max_value=1000.0, value=2.50, step=.25, disabled=not revenue_enabled)
+    st.caption("Allocation = user-days × relative intensity; total API calls = 42 × active user-days. "
+               "Premium users are a simulated 22% of active users. No actual usage measurements or customer identities.")
+try:
+    daily = daily_economics(billing, multiplier, price)
+except (ValueError, ArithmeticError) as e:
+    st.error(str(e))
+    st.stop()
+
+s = totals(daily)
+days = int(s.observed_days)
+selected_days = (params[2]-params[1]).days+1
+if days < selected_days:
+    st.warning(f"{days} of {selected_days} selected calendar days contain billing observations. Missing days are excluded, not treated as zero.")
+if not full_provider_scope:
+    st.info("Only selected provider costs are included; denominators still represent all simulated business activity. Revenue contribution is hidden for this partial cost scope.")
+if currency != "USD":
+    st.info("Revenue contribution is unavailable outside USD; no currency conversion is assumed.")
+
+def fmt(value, digits=4):
+    return "N/A" if pd.isna(value) else f"{currency} {value:,.{digits}f}"
+
+comparison = monthly_changes(daily)
+deltas = comparison[2] if comparison else {}
+def unit_metric(col, title, key):
+    delta = deltas.get(key)
+    col.metric(title, fmt(s[key]), delta=None if delta is None else f"{delta:+.2f}% MoM",
+               delta_color="inverse", help="Main value uses all selected observed days. Delta compares the latest two consecutive fully observed calendar months within the selection.")
+
+a,b,c = st.columns(3)
+unit_metric(a,"Cost / active user-day","cost_per_active_day")
+unit_metric(b,"Cost / premium user-day","cost_per_premium_day")
+unit_metric(c,"Cost / standard user-day","cost_per_standard_day")
+a,b,c = st.columns(3)
+unit_metric(a,"Cost / 1,000 API calls","cost_per_1000_calls")
+b.metric("Average daily active users", f"{s.active/days:,.0f}")
+c.metric("API requests", f"{int(s.api_calls):,}")
+st.caption(f"{int(s.active):,} active user-days · {int(s.premium):,} premium user-days · {days} observed billing days. User-days are not unique users.")
+if comparison:
+    st.caption(f"MoM reference: {comparison[1]:%b %Y} versus {comparison[0]:%b %Y}.")
+else:
+    st.caption("MoM unavailable: select two consecutive complete observed months.")
+
+series = summarize(daily, granularity)
+labels = {"cost_per_active_day":"All active users", "cost_per_premium_day":"Premium users",
+          "cost_per_standard_day":"Standard users"}
+trend = series.rename(columns=labels)
+chart(px.line(trend, x="period", y=list(labels.values()), markers=granularity!="Daily",
+              title=f"{granularity} unit cost trend", labels={"period":"Period starting","value":f"Cost per user-day ({currency})","variable":"User segment"},
+              color_discrete_sequence=["#38BDF8","#A78BFA","#34D399"]))
+chart(px.line(series, x="period", y="cost_per_1000_calls", title=f"{granularity} API efficiency",
+              labels={"period":"Period starting","cost_per_1000_calls":f"Cost per 1,000 calls ({currency})"}), 300)
+st.caption("Each period uses total cost divided by total activity, not the average of daily ratios. Partial periods are included and marked in exports.")
+
+st.subheader("Cloud cost allocation")
+alloc = pd.DataFrame({"Segment":["Standard","Premium"],
+                      "Allocated cost":[s.standard_cost_cents/100,s.premium_cost_cents/100]})
+a,b = st.columns(2)
+with a:
+    chart(px.bar(alloc,x="Segment",y="Allocated cost",color="Segment",
+                 color_discrete_sequence=["#34D399","#A78BFA"],
+                 labels={"Allocated cost":f"Allocated cost ({currency})"}), 300)
+with b:
+    st.metric("Total effective cost",compact(s.cost_cents/100,currency),help=money(s.cost_cents/100,currency))
+    variance = int(s.cost_cents-s.premium_cost_cents-s.standard_cost_cents)
+    st.metric("Allocation reconciliation",money(variance/100,currency))
+    st.caption("Daily premium allocation is rounded to cents; standard receives the remainder, including signed credits.")
+if revenue_enabled:
+    st.subheader("Illustrative premium cloud contribution")
+    revenue=s.premium_revenue_cents/100
+    pc=s.premium_cost_cents/100
+    a,b,c=st.columns(3)
+    for col,label,value in [(a,"Simulated revenue",revenue),(b,"Allocated cloud cost",pc),(c,"Revenue less cloud cost",revenue-pc)]:
+        col.metric(label,compact(value,currency),help=money(value,currency))
+    st.caption("Not profit or gross margin: other business expenses, real pricing, and non-cloud costs are not included.")
+    r=series.assign(revenue=series.premium_revenue_cents/100, allocated_cost=series.premium_cost_cents/100)
+    chart(px.bar(r,x="period",y=["revenue","allocated_cost"],barmode="group",
+                 labels={"period":"Period starting","value":"USD","variable":"Measure"}), 320)
+
+st.subheader("Report & data")
+report=export_table(series,currency,params[3:],multiplier,price,revenue_enabled)
+daily_report=export_table(summarize(daily,"Daily"),currency,params[3:],multiplier,price,revenue_enabled)
+config={k:st.column_config.NumberColumn(k.replace("_"," ").title(),format="%.4f")
+        for k in labels}
+config["cost_per_1000_calls"]=st.column_config.NumberColumn("Cost per 1,000 calls",format="%.4f")
+st.dataframe(report, width="stretch", hide_index=True, column_config=config)
+a,b=st.columns(2)
+a.download_button("Export selected-period summary",report.to_csv(index=False),"unit_economics_summary.csv","text/csv")
+b.download_button("Export daily detail",daily_report.to_csv(index=False),"unit_economics_daily.csv","text/csv")
