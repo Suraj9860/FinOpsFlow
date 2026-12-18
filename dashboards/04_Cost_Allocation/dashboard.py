@@ -1,25 +1,114 @@
 import streamlit as st
-import pandas as pd
 import plotly.express as px
-from common.sql_analytics import filters, query
-from common.remaining_metrics import telemetry, allocate, anomalies
-where, params, rev, currency = filters()
-def q(select, suffix=''):
-    return query('SELECT '+select+' FROM billing '+where+' '+suffix,params,rev)
 import plotly.graph_objects as go
-st.title('Cost Allocation')
-st.caption('Synthetic billing; shared services distributed using explicit user-defined weights.')
-d=q('BusinessUnit AS unit, sum(EffectiveCost) AS cost','GROUP BY 1 ORDER BY 2 DESC')
-if d.empty: st.info('No billing records'); st.stop()
-costs=dict(zip(d.unit,d.cost)); units=[k for k in costs if k!='Shared Services']
-if not units: st.warning('No recipient business units in selection'); st.stop()
-weights={k:st.number_input('Allocation weight: '+k,min_value=0.0,value=1.0,key='alloc_'+k) for k in units}
-if sum(weights.values())==0: st.warning('Enter a positive weight'); st.stop()
-a=allocate(costs,weights)
-out=pd.DataFrame({'unit':list(a),'allocated_cost':list(a.values())}); out['direct_cost']=out.unit.map(costs).fillna(0); out['shared_allocated']=out.allocated_cost-out.direct_cost
-st.metric('Total allocated cost',f'{currency} {out.allocated_cost.sum():,.2f}'); st.metric('Reconciliation variance',f'{currency} {out.allocated_cost.sum()-d.cost.sum():,.2f}')
-st.plotly_chart(px.bar(out,x='unit',y=['direct_cost','shared_allocated'],barmode='relative'),width='stretch')
-if costs.get('Shared Services',0)>0:
-    st.plotly_chart(go.Figure(go.Sankey(node=dict(label=['Shared Services']+units),link=dict(source=[0]*len(units),target=list(range(1,len(units)+1)),value=[costs['Shared Services']*weights[k]/sum(weights.values()) for k in units]))),width='stretch')
-else: st.caption('Sankey omitted for nonpositive shared cost; signed amounts remain in table.')
-st.dataframe(out,width='stretch'); st.download_button('Export allocation',out.to_csv(index=False),'allocation.csv','text/csv')
+from common.sql_analytics import filters, query
+from common.presentation import chart, compact, money
+from common.cost_allocation import METHODS, allocate_months, recipients, summarize, display_amounts, export
+
+st.title("Cost Allocation")
+st.caption("Business-unit showback and shared cloud cost distribution")
+st.info("Synthetic development billing. Allocations are modeled showback amounts, not actual departmental invoices.")
+where, params, rev, currency = filters()
+basis_label = st.radio("Cost basis", ["Effective cost", "Billed cost"], horizontal=True)
+basis = {"Effective cost": "EffectiveCost", "Billed cost": "BilledCost"}[basis_label]
+# The warehouse stores costs at two decimal places. Cast exact SQL totals to integer cents.
+billing = query(f"SELECT date_trunc('month', ChargePeriodStart) AS period, BusinessUnit AS unit, "
+                f"CAST(sum({basis}) * 100 AS BIGINT) AS cost_cents FROM billing"
+                + where + " GROUP BY 1,2 ORDER BY 1,2", params, rev)
+if billing.empty:
+    st.warning("No records match the filters.")
+    st.stop()
+try:
+    units = recipients(billing)
+except ValueError as e:
+    st.error(str(e))
+    st.stop()
+with st.expander("Allocation policy", expanded=True):
+    method = st.radio("Distribution method", METHODS, horizontal=True)
+    if method == "Direct cost weighted":
+        st.caption("Each month's shared net cost is split in proportion to positive direct costs in that month. No positive direct costs: keep the shared pool unallocated.")
+    elif method == "Equal split":
+        st.caption("Each month is split equally across all named business units observed anywhere in the selected period, even if a unit has no direct cost that month.")
+    else:
+        st.caption("Custom weights apply to every selected month across the named units in the selected period. Zero-weight units receive no shared cost.")
+    custom = None
+    if method == "Custom weights":
+        custom = {}
+        if units:
+            cols = st.columns(min(3, len(units)))
+            for i, unit in enumerate(units):
+                custom[unit] = cols[i % len(cols)].number_input(
+                    f"{unit} weight", min_value=0.0, max_value=10000.0,
+                    value=1.0, step=0.5, key="alloc042_"+unit)
+        if not any(custom.values()):
+            st.warning("No positive custom weights: shared costs will be retained, not lost.")
+    st.caption("Only Shared Services is distributed. Blank or unknown owners remain unassigned. Providers are pooled within the selected scope. Each month is reconciled to integer cents.")
+try:
+    detail, audit = allocate_months(billing, method, custom)
+except (ValueError, ArithmeticError) as e:
+    st.error(str(e))
+    st.stop()
+summary = summarize(detail)
+totals = audit.sum(numeric_only=True)
+slots = st.columns(4)
+for col, label, key in zip(slots, ["Total cloud cost", "Shared cost pool", "Shared distributed", "Unassigned ownership"],
+                           ["source_cents", "shared_pool_cents", "shared_distributed_cents", "unassigned_cents"]):
+    value = int(totals[key])/100
+    col.metric(label, compact(value, currency), help=money(value, currency))
+a,b,c = st.columns(3)
+a.metric("Named business units", len(units))
+b.metric("Retained shared cost", money(int(totals.retained_cents)/100, currency))
+c.metric("Reconciliation variance", money(int(totals.variance_cents)/100, currency))
+if audit.variance_cents.eq(0).all():
+    st.success("All observed months reconcile exactly: direct + distributed shared + unassigned + retained shared = source cost.")
+if audit.retained_cents.ne(0).any():
+    st.warning("At least one month has a shared pool without eligible positive weights. Review retained amounts in the monthly audit.")
+if (summary.kind == "Unassigned").any():
+    st.warning("Unassigned ownership is excluded from distribution recipients; review business-unit labels before any chargeback.")
+st.caption(f"{params[1]} to {params[2]} · {currency} · {basis_label}. Monthly totals cover only selected billing dates; partial months are not extrapolated.")
+
+st.subheader("Allocation by business unit")
+s = display_amounts(summary)
+s["owner"] = s["unit"].where(s.kind.eq("Business unit"), s.unit+" ["+s.kind+"]")
+names = {"direct":"Direct cost","shared":"Distributed shared","unassigned":"Unassigned cost","retained":"Retained shared"}
+long = s.rename(columns=names).melt(id_vars=["owner"], value_vars=list(names.values()),
+                                    var_name="Component", value_name="Cost")
+chart(px.bar(long, x="owner", y="Cost", color="Component", barmode="relative",
+             color_discrete_sequence=["#38BDF8","#A78BFA","#FBBF24","#F87171"],
+             labels={"owner":"Cost owner","Cost":f"Net cost ({currency})"}), 390)
+monthly = display_amounts(detail)
+monthly["owner"] = monthly["unit"].where(monthly.kind.eq("Business unit"), monthly.unit+" ["+monthly.kind+"]")
+chart(px.bar(monthly, x="period", y="total", color="owner", barmode="relative",
+             title="Monthly allocated cloud cost", labels={"period":"Billing month","total":f"Net cost ({currency})","owner":"Cost owner"}), 365)
+
+st.subheader("Shared cost flow")
+# Separate credit flows; Plotly Sankey requires positive link magnitudes.
+flow_type = st.radio("Flow to display", ["Positive monthly allocations", "Monthly credit allocations"], horizontal=True)
+flow = detail.loc[detail.kind.eq("Business unit")].copy()
+credit = flow_type == "Monthly credit allocations"
+flow = flow.loc[flow.shared_cents.lt(0) if credit else flow.shared_cents.gt(0)]
+links = flow.groupby("unit").shared_cents.sum().abs()
+if links.empty:
+    st.caption("No distributed shared amounts in this flow direction for the selected scope.")
+else:
+    fig = go.Figure(go.Sankey(node=dict(label=["Shared Services"]+links.index.tolist()),
+                              link=dict(source=[0]*len(links), target=list(range(1,len(links)+1)),
+                                        value=(links/100).tolist(), label=[currency]*len(links))))
+    fig.update_layout(title="Shared credit magnitude" if credit else "Distributed shared charges")
+    chart(fig, 340)
+    st.caption("Flow uses positive magnitudes of separate signed monthly allocations. Retained shared and unassigned ownership are excluded.")
+
+st.subheader("Showback report")
+table = s[["kind","unit","direct","shared","unassigned","retained","total"]].rename(
+    columns={"kind":"Owner type","unit":"Owner", **names, "total":"Total cost"})
+config = {name:st.column_config.NumberColumn(name,format="%.2f") for name in list(names.values())+["Total cost"]}
+st.dataframe(table, hide_index=True, width="stretch", column_config=config)
+st.subheader("Monthly reconciliation audit")
+st.dataframe(display_amounts(audit), hide_index=True, width="stretch")
+st.caption("All amounts are net of credits; a zero net amount does not imply that no individual charges or credits occurred.")
+def report(frame):
+    return export(frame,currency,method,basis_label,params[1],params[2],params[3:],custom).to_csv(index=False)
+a,b,c = st.columns(3)
+a.download_button("Export showback summary", report(summary), "allocation_summary.csv", "text/csv")
+b.download_button("Export monthly detail", report(detail), "allocation_monthly.csv", "text/csv")
+c.download_button("Export reconciliation", report(audit), "allocation_reconciliation.csv", "text/csv")
