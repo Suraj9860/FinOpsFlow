@@ -4,3 +4,4 @@ plotly>=5.22,<7
 pyarrow>=16
 duckdb
 pyarrow
+scikit-learn>=1.5,<2
