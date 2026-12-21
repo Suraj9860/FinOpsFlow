@@ -24,4 +24,4 @@ h1,h2,h3 {letter-spacing:-.025em;}
 
 def apply_theme():
     st.markdown(CSS, unsafe_allow_html=True)
-    st.sidebar.caption("Cloud Cost Intelligence | Suraj Molawade & Team")
+    st.sidebar.caption("FinOpsFlow | Developed by Suraj Molawade")

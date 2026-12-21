@@ -112,3 +112,7 @@ a,b,c = st.columns(3)
 a.download_button("Export showback summary", report(summary), "allocation_summary.csv", "text/csv")
 b.download_button("Export monthly detail", report(detail), "allocation_monthly.csv", "text/csv")
 c.download_button("Export reconciliation", report(audit), "allocation_reconciliation.csv", "text/csv")
+
+
+from common.budget_monitoring import render_budget
+render_budget(where, params, rev, currency, basis)

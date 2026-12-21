@@ -72,7 +72,7 @@ observed = len(d)
 calendar_days = (end-start).days+1
 ml_available = int(d.ml_score.notna().sum())
 increase = flagged.loc[flagged.delta.gt(0),"delta"].sum()
-decrease = -flagged.loc[flagged.delta.lt(0),"delta"].sum()
+decrease = abs(float(flagged.loc[flagged.delta.lt(0),"delta"].sum()))
 a,b,c,dcol = st.columns(4)
 a.metric("Flagged days",len(flagged))
 b.metric("Days evaluated",f"{eligible}/{observed}")
