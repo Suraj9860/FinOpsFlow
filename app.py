@@ -6,6 +6,15 @@ st.set_page_config(page_title="FinOpsFlow", layout="wide")
 from common.premium_theme import apply_theme
 apply_theme()
 st.sidebar.title("FinOpsFlow v0.4.4")
+from common.cloud_bootstrap import ensure_warehouse, WarehouseStartupError
+
+try:
+    with st.spinner("Preparing billing warehouse..."):
+        ensure_warehouse(Path(__file__).resolve().parent)
+except WarehouseStartupError as error:
+    st.error(str(error))
+    st.stop()
+
 pages = [
     st.Page("dashboards/01_Executive_Overview/dashboard.py", title="Executive Overview", url_path="executive_overview", default=True),
     st.Page("dashboards/02_Cloud_Cost_Analysis/dashboard.py", title="Cloud Cost Analysis", url_path="cloud_cost_analysis", default=False),
