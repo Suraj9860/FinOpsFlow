@@ -4,7 +4,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 from common.sql_analytics import filters, query
 from common.presentation import chart, compact, money
-from common.anomaly_detection import HISTORY_DAYS, METHODS, detect, report
+from common.anomaly_detection import HISTORY_DAYS, METHODS, detect, report, isolation_forest_status, MLUnavailableError
 
 st.title("Anomaly Detection")
 st.caption("Time-aware cloud cost screening and investigation")
@@ -32,9 +32,16 @@ if level != "All selected providers":
     scope_params = st.selectbox(f"Choose {level.lower()}",options,format_func=lambda x:" / ".join(map(str,x)))
     extra = " AND "+" AND ".join(c+"=?" for c in cols)
     scope_label = " / ".join(map(str,scope_params))
+ml_ready, ml_problem = isolation_forest_status()
+if not ml_ready:
+    st.warning("Isolation Forest and combined detection are unavailable in this Python environment. "
+               "Robust statistical detection is still available. No machine-learning predictions are being generated. "
+               "Ask the device administrator to review the approved Python and scikit-learn installation.")
+    print("FinOpsFlow Isolation Forest unavailable:", ml_problem)
+available_methods = METHODS if ml_ready else (METHODS[0],)
 with st.expander("Detection policy", expanded=True):
     c1,c2,c3 = st.columns(3)
-    method = c1.selectbox("Detection method",METHODS,index=2)
+    method = c1.selectbox("Detection method",available_methods,index=len(available_methods)-1)
     threshold = c2.slider("Robust score threshold",2.0,6.0,3.5,.5,disabled=method==METHODS[1])
     contamination = c3.slider("Isolation Forest sensitivity (%)",1,15,5,1,disabled=method==METHODS[0])/100
     c1,c2 = st.columns(2)
@@ -59,6 +66,9 @@ def screen(frame, method, threshold, contamination, direction, minimum):
 try:
     with st.spinner("Building historical baselines and screening selected cost series..."):
         scored = screen(daily,method,threshold,contamination,direction,minimum)
+except MLUnavailableError:
+    st.error("Isolation Forest is unavailable. Select Robust baseline or use an administrator-approved ML environment.")
+    st.stop()
 except (ValueError, ArithmeticError) as e:
     st.error(str(e))
     st.stop()

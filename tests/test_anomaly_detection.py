@@ -1,7 +1,14 @@
 import unittest
 import numpy as np
 import pandas as pd
-from common.anomaly_detection import build_features, detect, report, walk_forward
+from unittest.mock import patch
+from common.anomaly_detection import (
+    build_features, detect, report, walk_forward, isolation_forest_status,
+    MLUnavailableError,
+)
+
+ML_READY, ML_PROBLEM = isolation_forest_status()
+REQUIRES_ML = unittest.skipUnless(ML_READY, "Isolation Forest unavailable: " + str(ML_PROBLEM))
 
 
 def billing(values, start="2025-01-01"):
@@ -77,11 +84,13 @@ class AnomalyDetectionTests(unittest.TestCase):
         self.assertTrue(np.isfinite(d.robust_score.iloc[-1]))
         self.assertTrue(d.flag.iloc[-1])
 
+    @REQUIRES_ML
     def test_ml_short_history(self):
         d=detect(billing([100]*35),"Isolation Forest")
         self.assertFalse(d.evaluated.any())
         self.assertFalse(d.flag.any())
 
+    @REQUIRES_ML
     def test_ml_score_and_training_cutoff(self):
         rng=np.random.default_rng(24)
         b=billing(list(100+rng.normal(0,2,95))+[500])
@@ -93,6 +102,7 @@ class AnomalyDetectionTests(unittest.TestCase):
         self.assertTrue(d.ml_score.iloc[-1]<0)
         self.assertTrue(d.flag.iloc[-1])
 
+    @REQUIRES_ML
     def test_ml_prefix_causality(self):
         rng=np.random.default_rng(24)
         b=billing(100+rng.normal(0,3,80))
@@ -100,6 +110,7 @@ class AnomalyDetectionTests(unittest.TestCase):
         z=detect(b,"Isolation Forest").iloc[:70]
         pd.testing.assert_frame_equal(a,z)
 
+    @REQUIRES_ML
     def test_combined_policy(self):
         rng=np.random.default_rng(42)
         d=detect(billing(list(100+rng.normal(0,2,70))+[500]))
@@ -114,6 +125,21 @@ class AnomalyDetectionTests(unittest.TestCase):
         self.assertEqual(out.detection_method.item(),"Robust baseline")
         self.assertEqual(out.data_provenance.item(),"Synthetic development billing")
         self.assertEqual(out.delta.item(),400)
+
+    def test_robust_only_does_not_require_ml_library(self):
+        with patch("common.anomaly_detection._load_isolation_forest",
+                   side_effect=AssertionError("ML import must not run")):
+            d = detect(billing([100]*40+[500]),"Robust baseline")
+        self.assertTrue(d.flag.iloc[-1])
+        self.assertTrue(d.ml_score.isna().all())
+
+    def test_requested_ml_unavailable_is_explicit(self):
+        with patch("common.anomaly_detection._load_isolation_forest",
+                   return_value=(None, "simulated dependency failure")):
+            self.assertFalse(isolation_forest_status()[0])
+            for mode in ("Isolation Forest", "Combined (either)"):
+                with self.subTest(mode=mode), self.assertRaises(MLUnavailableError):
+                    detect(billing([100]*80),mode)
 
     def test_robust_only_not_ml_scored(self):
         d=detect(billing([100]*80),"Robust baseline")

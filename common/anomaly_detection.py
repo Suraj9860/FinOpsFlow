@@ -2,7 +2,26 @@
 from numbers import Real
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import IsolationForest
+from functools import lru_cache
+
+
+class MLUnavailableError(RuntimeError):
+    """A required ML library could not be loaded in this environment."""
+
+
+@lru_cache(maxsize=1)
+def _load_isolation_forest():
+    try:
+        from sklearn.ensemble import IsolationForest
+    except (ImportError, OSError) as exc:
+        # Do not bypass local security policies or substitute a different model.
+        return None, f"{type(exc).__name__}: {exc}"
+    return IsolationForest, None
+
+
+def isolation_forest_status():
+    estimator, problem = _load_isolation_forest()
+    return estimator is not None, problem
 
 METHODS = ("Robust baseline", "Isolation Forest", "Combined (either)")
 HISTORY_DAYS = 150
@@ -53,6 +72,9 @@ def walk_forward(features, contamination=.05, *, random_state=42):
     """Fit with past feature rows only; refit at most every 14 calendar days."""
     if not isinstance(contamination, Real) or not np.isfinite(contamination) or not .01 <= contamination <= .15:
         raise ValueError("Isolation Forest sensitivity must be 1–15%.")
+    IsolationForest, problem = _load_isolation_forest()
+    if IsolationForest is None:
+        raise MLUnavailableError("Isolation Forest is unavailable: " + str(problem))
     d = features.copy()
     d["ml_score"] = np.nan
     d["ml_training_rows"] = 0

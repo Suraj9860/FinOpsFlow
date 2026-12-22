@@ -69,3 +69,7 @@ if len(full)>=2:
         growth=(last.effective/prev.effective-1)*100
         st.write(f'Latest complete month ({last.category:%B %Y}) effective cost changed **{growth:+.2f}%** versus {prev.category:%B %Y}.')
 st.download_button('Export monthly summary',monthly.to_csv(index=False),'monthly_summary.csv','text/csv')
+
+# FinOpsFlow v0.4.5: budget planning
+from common.budget_planning import render_budget_planning
+render_budget_planning(ctx)

@@ -5,7 +5,7 @@ st.set_page_config(page_title="FinOpsFlow", layout="wide")
 
 from common.premium_theme import apply_theme
 apply_theme()
-st.sidebar.title("FinOpsFlow v0.4.4")
+st.sidebar.title("FinOpsFlow v0.4.5")
 from common.cloud_bootstrap import ensure_warehouse, WarehouseStartupError
 
 try:
