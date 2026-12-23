@@ -1,19 +1,78 @@
-# FinOpsFlow v0.2.2
-Development prototype: Executive Overview and Cloud Cost Analysis.
+# FinOpsFlow — Cloud Cost Intelligence & Unit Economics Engine
 
-## Run
-Python 3.11 recommended. From the project root: `pip install -r requirements.txt`, then `python -m streamlit run app.py`.
+**Version 0.4.6** | Developed by Suraj Molawade
 
-## Data
-`data/demo_billing.csv` contains synthetic USD billing records, not real company data. FOCUS-style subset, not full FOCUS compliance. Dates are UTC days; costs include signed credits. BusinessUnit is a synthetic extension. ResourceId identifies a simulated resource. BilledCost is invoiced cost; EffectiveCost is simulated amortized cost. Do not interpret their difference as savings.
+Interactive multi-cloud FinOps analytics built with Python, SQL, DuckDB, Streamlit and Plotly.
 
-For real data, download from https://github.com/FinOps-Open-Cost-and-Usage-Spec/FOCUS-Sample-Data and enter the local CSV, CSV.GZ or Parquet path in the sidebar. Check license before redistribution. Raw and cleaned data directories are ignored by Git except for placeholders. Loader requires valid dates, currency and costs; it does not normalize native provider exports.
+**Live project:** https://finopsflow-suraj.streamlit.app
 
-## Team integration
-Each member edits their assigned dashboards/<number>_<name>/dashboard.py. Four starter pages are registered in app.py; their analytics are pending. Reuse common.data.filtered_data(). Coordinate changes to shared files. Current loader is in-memory; large-scale processing, dbt and ClickHouse remain pending.
+## Dashboards
 
-## Expanded development data
-538,856 rows across 365 days in 2025, 1,440 simulated resources, 15 services, 4 region labels and 5 business units. Includes 13,256 credit rows, growth, weekday patterns and injected AWS EC2 and Azure SQL cost spikes. All data is synthetic. No actual cloud utilization or customer telemetry is included.
+| Dashboard | What it covers |
+| --- | --- |
+| Executive Overview | Cloud billing KPIs, monthly and quarterly reports, period comparison, budget forecasts and reconciled cost-driver waterfall |
+| Cloud Cost Analysis | Provider, resource, service, region and department drill-down, filtered exports and billing bridge |
+| Unit Economics | Cost per active user, premium user and API request using modeled activity assumptions |
+| Cost Allocation | Direct and shared-cost showback, allocation policies, reconciliation and user-defined budget monitoring |
+| Anomaly Detection | Time-aware robust statistical screening, optional Isolation Forest, investigation and report exports |
+| Cost Optimization | Cost-priority investigation opportunities and hypothetical reduction scenarios |
 
-## Upgrade
-Remove the old pages/ directory from your existing repository to avoid maintaining duplicate dashboards. Upload the contents of this package to the repository root. Use Git or GitHub Desktop for the 43 MB CSV (browser upload limit is 25 MB per file).
+## Run locally
+
+Use a trusted Python environment with compatible dependencies (Python 3.11 or 3.12 recommended).
+From the repository root:
+
+```bash
+python -m pip install -r requirements.txt
+python src/build_warehouse.py
+python -m streamlit run app.py --server.port 8502
+```
+
+The first launch can also initialize a missing warehouse from the original CSV.
+Keep the source file at `data/FinOpsFlow_Billing.csv`. On Streamlit Community Cloud,
+the entrypoint is `app.py`; the warehouse is built from the deployed source dataset if missing.
+
+## Data and analytical limitations
+
+- 538,856 **synthetic** multi-cloud billing records for 2025 across AWS, Azure and GCP.
+- Original dataset: `data/FinOpsFlow_Billing.csv`. Ten fields cover provider, service,
+  region, resource, currency, billed/effective cost, charge category and business unit.
+- Signed net costs include credits. Billed minus effective cost is an accounting
+  difference, not necessarily realized savings. Budget and unit-economics assumptions
+  are illustrative, and anomaly flags are investigation candidates.
+- Monthly cost variance uses two consecutive selected calendar months with at least
+  one observation for each day and each selected provider. Reconciled contribution
+  totals identify where spending changed, not why it changed. Different month lengths
+  are not normalized.
+- FOCUS-inspired subset; not a claim of full FOCUS compliance or actual enterprise
+  cloud data. The app does not connect to live cloud billing or utilization APIs.
+
+## Project structure
+
+```text
+app.py               # Multipage navigation and first-run warehouse startup
+.streamlit/          # Theme configuration
+common/              # Shared query, analytical and presentation modules
+dashboards/          # Six dashboard pages
+data/                # Original synthetic billing CSV; generated data subfolders
+database/            # Generated local DuckDB warehouse
+src/                 # Data profiling and warehouse build scripts
+tests/               # Automated tests
+reports/             # Validation and benchmark reports
+UPDATE_*.md          # Release notes
+```
+
+## Validation
+
+```bash
+python -m unittest discover -s tests
+```
+
+If Windows App Control blocks a scikit-learn native library, the anomaly dashboard
+can continue with the robust baseline. ML-specific tests report explicit skips if
+the ML library cannot load; an authorized environment repair is required for full
+ML validation. Do not disable security policy to run the application.
+
+Generated warehouses, processed data, Python caches and temporary review reports
+are excluded from Git by the existing ignore rules. Keep the original CSV and
+application source files in the deployed branch.
