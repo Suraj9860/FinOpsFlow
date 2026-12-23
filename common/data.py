@@ -19,10 +19,10 @@ def load(path):
     return df
 
 def filtered_data():
-    path = st.sidebar.text_input("Local billing file", "data/demo_billing.csv", key="billing_path")
+    path = st.sidebar.text_input("Local billing file", "data/FinOpsFlow_Billing.csv", key="billing_path")
     try: df = load(str(ROOT / path))
     except Exception as e: st.error(str(e)); st.stop()
-    st.caption("Synthetic demo data" if path == "data/demo_billing.csv" else "User-supplied data — provenance not verified")
+    st.caption("Synthetic demo data" if path == "data/FinOpsFlow_Billing.csv" else "User-supplied data — provenance not verified")
     currency = st.sidebar.selectbox("Currency", sorted(df.BillingCurrency.unique()))
     providers = sorted(df.ProviderName.unique())
     selected = st.sidebar.multiselect("Providers", providers, default=providers)
