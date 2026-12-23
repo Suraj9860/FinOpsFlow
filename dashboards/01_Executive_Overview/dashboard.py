@@ -77,3 +77,9 @@ render_cost_variance(ctx)
 # FinOpsFlow v0.4.5: budget planning
 from common.budget_planning import render_budget_planning
 render_budget_planning(ctx)
+
+# FinOpsFlow v0.4.8: business insights and reporting
+from common.business_insights import executive_insights, render_insights
+render_insights("Executive Overview", params, rev, "Effective and billed cost",
+    {"Analysis": "Selected-period overview; separate variance and forecast reports retain their own controls"},
+    executive_insights(k, providers, services, monthly, currency))

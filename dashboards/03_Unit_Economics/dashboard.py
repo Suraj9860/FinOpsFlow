@@ -115,3 +115,13 @@ st.dataframe(report, width="stretch", hide_index=True, column_config=config)
 a,b=st.columns(2)
 a.download_button("Export selected-period summary",report.to_csv(index=False),"unit_economics_summary.csv","text/csv")
 b.download_button("Export daily detail",daily_report.to_csv(index=False),"unit_economics_daily.csv","text/csv")
+
+# FinOpsFlow v0.4.8: business insights and reporting
+from common.business_insights import unit_insights, render_insights
+render_insights("Unit Economics", params, rev, "Effective cost",
+    {"Telemetry": "Simulated 2025 activity; not measured customers",
+     "Observed days": days, "Selected calendar days": selected_days,
+     "Full provider scope": full_provider_scope, "Premium intensity": multiplier,
+     "Premium price per user-day USD": price if revenue_enabled else "Disabled",
+     "Trend interval": granularity},
+    unit_insights(s, comparison, currency, selected_days, full_provider_scope, revenue_enabled))

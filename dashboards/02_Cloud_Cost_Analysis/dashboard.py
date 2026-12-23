@@ -9,6 +9,7 @@ from common.drilldown import narrow, concentration
 st.title('Cloud Cost Analysis')
 st.caption('Synthetic development billing | Net costs include credits')
 ctx=filters(); where,params,rev,currency=ctx
+insight_params = tuple(params)
 st.subheader('Resource drill-down')
 st.caption('Filters apply to every chart and export on this page. Empty selection means all available values.')
 dimensions=[('ServiceName','Services'), ('RegionName','Regions'), ('BusinessUnit','Business units'), ('ResourceId','Resources')]
@@ -66,3 +67,11 @@ k=query('SELECT sum(BilledCost) AS billed,sum(EffectiveCost) AS effective FROM b
 if k.billed is not None and __import__('pandas').notna(k.billed):
     chart(go.Figure(go.Waterfall(x=['Billed cost','Accounting difference','Effective cost'],measure=['absolute','relative','total'],y=[k.billed,k.effective-k.billed,0],text=[money(k.billed,currency),money(k.effective-k.billed,currency),money(k.effective,currency)],textposition="outside")).update_layout(yaxis_title=f'Cost ({currency})',yaxis=dict(autorange=True)).update_traces(cliponaxis=False),350)
     st.caption('Accounting bridge only; the difference is not necessarily realized savings.')
+
+# FinOpsFlow v0.4.8: business insights and reporting
+from common.business_insights import cloud_insights, render_insights
+insight_drills = {label: list(st.session_state.get("drill_"+dimension, [])) or "All"
+                  for dimension,label in dimensions}
+render_insights("Cloud Cost Analysis", insight_params, rev, measure.title()+" cost",
+    {"Drill-down filters": insight_drills, "Analysis": "Provider/service/resource groups"},
+    cloud_insights(resources, measure, currency))

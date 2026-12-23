@@ -116,3 +116,10 @@ c.download_button("Export reconciliation", report(audit), "allocation_reconcilia
 
 from common.budget_monitoring import render_budget
 render_budget(where, params, rev, currency, basis)
+
+# FinOpsFlow v0.4.8: business insights and reporting
+from common.business_insights import allocation_insights, render_insights
+render_insights("Cost Allocation", params, rev, basis_label,
+    {"Allocation method": method, "Custom weights": custom,
+     "Analysis": "Showback results; separate budget monitoring controls and export"},
+    allocation_insights(summary, audit, currency, method))

@@ -63,4 +63,25 @@ if len(complete)>=2:
 else: st.info('Select at least two complete calendar months.')
 # FinOpsFlow v0.4.7: portfolio savings planner
 from common.optimization_planner import render_optimization_planner
-render_optimization_planner(ctx)
+insight_scenario = render_optimization_planner(ctx)
+
+# FinOpsFlow v0.4.8: business insights and reporting
+from decimal import Decimal
+from common.business_insights import optimization_insights, render_insights
+insight_scope = {"Main analysis": "Selected-period positive net effective service costs"}
+insight_basis = "Effective cost (main)"
+if insight_scenario is not None:
+    insight_month, insight_scenario_basis, insight_rows, insight_summary = insight_scenario
+    insight_basis += "; "+insight_scenario_basis+" (scenario)"
+    insight_scope.update({
+        "Scenario month": insight_month.strftime("%Y-%m"),
+        "Scenario rate by provider/service (%)": [
+            {"provider": r["provider"], "service": r["service"], "rate": str(r["rate"])}
+            for r in insight_rows],
+        "One-time implementation cost": str(Decimal(insight_summary["implementation_cents"])/100),
+        "Annualization": "12 identical months, immediate reduction, no recurring cost",
+    })
+else:
+    insight_scope["Scenario"] = "Unavailable under current controls"
+render_insights("Cost Optimization", params, rev, insight_basis,
+    insight_scope, optimization_insights(services, insight_scenario, currency))

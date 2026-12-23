@@ -267,3 +267,5 @@ def render_optimization_planner(ctx):
                       f"finopsflow_optimization_{month:%Y_%m}.csv", "text/csv", key="opt047_detail")
     b.download_button("Export portfolio scenario summary", pd.DataFrame([summary_export]).to_csv(index=False),
                       f"finopsflow_scenario_{month:%Y_%m}.csv", "text/csv", key="opt047_summary")
+    # Return the exact displayed scenario to the page-level reporting section.
+    return month, basis_label, rows, summary

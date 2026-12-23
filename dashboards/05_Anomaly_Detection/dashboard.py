@@ -160,3 +160,12 @@ a,b = st.columns(2)
 a.download_button("Export flagged days",csv(flagged),"anomaly_review.csv","text/csv")
 b.download_button("Export daily scoring audit",csv(d),"anomaly_daily_audit.csv","text/csv")
 st.info("Batch investigation is enabled; automated webhook delivery and live provider ingestion remain future work.")
+
+# FinOpsFlow v0.4.8: business insights and reporting
+from common.business_insights import anomaly_insights, render_insights
+render_insights("Anomaly Detection", params, rev, basis_label,
+    {"Analysis scope": scope_label, "Scope level": level, "Method": method,
+     "Robust threshold": threshold, "Isolation Forest training sensitivity": contamination,
+     "Review direction": direction, "Minimum absolute difference": minimum,
+     "Observed days": observed, "Evaluated days": eligible},
+    anomaly_insights(d, flagged, calendar_days, currency, method))

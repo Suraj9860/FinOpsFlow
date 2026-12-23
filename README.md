@@ -1,6 +1,6 @@
 # FinOpsFlow — Cloud Cost Intelligence & Unit Economics Engine
 
-**Version 0.4.7** | Developed by Suraj Molawade
+**Version 0.4.8** | Developed by Suraj Molawade
 
 Interactive multi-cloud FinOps analytics built with Python, SQL, DuckDB, Streamlit and Plotly.
 
@@ -16,6 +16,15 @@ Interactive multi-cloud FinOps analytics built with Python, SQL, DuckDB, Streaml
 | Cost Allocation | Direct and shared-cost showback, allocation policies, reconciliation and user-defined budget monitoring |
 | Anomaly Detection | Time-aware robust statistical screening, optional Isolation Forest, investigation and report exports |
 | Cost Optimization | Cost-priority investigations, multi-service savings scenarios, annualized reductions, one-time cost and payback |
+
+## Business insights and reporting
+
+Each dashboard explains its currently displayed findings, recommended actions and
+expected business impact. Download a standardized CSV for the current page or
+combine the last successful reports from the pages visited in this session.
+Every row records its date range, providers, cost basis, assumptions, warehouse
+revision and generation time. Combined reports may contain different page filters;
+they are not a recalculation of every dashboard under one shared filter.
 
 ## Run locally
 
