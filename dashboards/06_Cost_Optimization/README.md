@@ -1,7 +1,8 @@
 # Cost Optimization
 
-Owner: Member 4
+The Streamlit dashboard summarizes billed cost, realized discounts, estimated
+savings levers, service mix, monthly spend anomalies, and cost by business
+unit. Savings percentages are planning assumptions, not provider quotes.
 
-Status: Starter page; implementation pending.
-
-Edit dashboard.py on your feature branch. Reuse common.data.filtered_data(). Run the root app.py, not this file directly. Coordinate shared schema changes with the team.
+Run the dashboard through the root `app.py` with
+`python -m streamlit run app.py`; it uses the shared billing data loader.
