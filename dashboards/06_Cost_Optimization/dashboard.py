@@ -61,12 +61,6 @@ if len(complete)>=2:
         show_table(comparison.sort_values('change',ascending=False))
     else: st.info('Both months require billing observations.')
 else: st.info('Select at least two complete calendar months.')
-st.subheader('Savings scenario calculator')
-if not positive.empty:
-    choice=st.selectbox('Service to investigate',positive.label.tolist()); base=positive.loc[positive.label==choice,'cost'].iloc[0]; pct=st.slider('Hypothetical cost reduction (%)',0,50,10)
-    reduction=scenario(base,pct)
-    from decimal import Decimal
-    left,right=st.columns(2)
-    left.metric('Illustrative reduction',money(reduction))
-    right.metric('Projected remaining cost',money(Decimal(str(base))-reduction))
-    st.caption('Scenario only. Assumes a proportional reduction in positive net service cost; not a forecast or verified savings. Utilization and contractual pricing are not available.')
+# FinOpsFlow v0.4.7: portfolio savings planner
+from common.optimization_planner import render_optimization_planner
+render_optimization_planner(ctx)
