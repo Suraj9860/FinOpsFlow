@@ -1,19 +1,68 @@
-# FinOpsFlow v0.2.2
-Development prototype: Executive Overview and Cloud Cost Analysis.
+# FinOpsFlow
 
-## Run
-Python 3.11 recommended. From the project root: `pip install -r requirements.txt`, then `python -m streamlit run app.py`.
+FinOpsFlow is an internship project for exploring cloud costs and business
+metrics with Python.
 
-## Data
-`data/demo_billing.csv` contains synthetic USD billing records, not real company data. FOCUS-style subset, not full FOCUS compliance. Dates are UTC days; costs include signed credits. BusinessUnit is a synthetic extension. ResourceId identifies a simulated resource. BilledCost is invoiced cost; EffectiveCost is simulated amortized cost. Do not interpret their difference as savings.
+## Shared UI theme
 
-For real data, download from https://github.com/FinOps-Open-Cost-and-Usage-Spec/FOCUS-Sample-Data and enter the local CSV, CSV.GZ or Parquet path in the sidebar. Check license before redistribution. Raw and cleaned data directories are ignored by Git except for placeholders. Loader requires valid dates, currency and costs; it does not normalize native provider exports.
+The shared Streamlit and Plotly design system lives in `utils/theme.py`.
+Dark dashboard pages can import `apply_theme` and `style_plotly_chart`. The Unit
+Economics page uses `apply_light_theme` and `style_light_plotly_chart` for its
+white and light-blue presentation. Both themes share `style_section_header`.
 
-## Team integration
-Each member edits their assigned dashboards/<number>_<name>/dashboard.py. Four starter pages are registered in app.py; their analytics are pending. Reuse common.data.filtered_data(). Coordinate changes to shared files. Current loader is in-memory; large-scale processing, dbt and ClickHouse remain pending.
+## Billing data
 
-## Expanded development data
-538,856 rows across 365 days in 2025, 1,440 simulated resources, 15 services, 4 region labels and 5 business units. Includes 13,256 credit rows, growth, weekday patterns and injected AWS EC2 and Azure SQL cost spikes. All data is synthetic. No actual cloud utilization or customer telemetry is included.
+The billing export is not included in this public repository. To run the
+dashboards, place an authorized `FinOpsFlow_Billing.csv` file in the `data`
+directory before running `python database.py`. The export is ignored by Git.
 
-## Upgrade
-Remove the old pages/ directory from your existing repository to avoid maintaining duplicate dashboards. Upload the contents of this package to the repository root. Use Git or GitHub Desktop for the 43 MB CSV (browser upload limit is 25 MB per file).
+## Unit economics dashboard
+
+Install dependencies with `pip install -r requirements.txt`, then load the
+billing export into the shared DuckDB database by running `python database.py`.
+Start the main FinOpsFlow application from the project root with:
+
+```shell
+streamlit run app.py
+```
+
+Use the sidebar to switch between Executive Overview, Cloud Cost Analysis,
+Unit Economics, Cost Allocation, Anomaly Detection, and Cost Optimization
+without restarting Streamlit.
+
+To run Unit Economics directly:
+
+```shell
+streamlit run dashboards/unit_economics.py
+```
+
+All pages share date, provider, region, service, business-unit, and charge-category
+filters. Unit economics uses resource and charge-record counts from the billing
+export to calculate cost per resource and cost per charge record, including
+service-level cost share and unit-cost comparisons. Cloud Cost Analysis includes
+monthly billed/effective cost trends and a service-level cost and resource
+breakdown.
+
+## Cloud cost data ingestion and analysis
+
+Use **Cloud Cost Data Ingestion** in the sidebar to upload a CSV with these
+columns: `record_id`, `date`, `cloud_provider`, `service`, `department`,
+`team`, `project`, and `cost_usd`. The upload is cleaned by trimming text,
+dropping fully blank rows, parsing dates, and validating required values,
+unique record IDs, and non-negative finite costs. Invalid data is rejected
+before the database is changed.
+
+After loading the validated CSV, open **Uploaded Cost Analysis** to compare
+total cloud costs by provider, service, project, and month. Uploading replaces
+only the cloud-cost records; the billing dashboard data remains separate.
+
+## Cost allocation dashboard
+
+Start the allocation dashboard from the project root with:
+
+```shell
+streamlit run dashboards/cost_allocation.py
+```
+
+Its filters apply before effective cost is grouped by business unit, provider,
+region, service, and resource.
