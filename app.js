@@ -121,6 +121,84 @@ window.FinOps = (function () {
     el.appendChild(lg);
   }
 
+  /* ---- tween: animate one value from a→b, calling fn each frame -------- */
+  function tween(from, to, fn, dur = 700) {
+    const t0 = performance.now();
+    function step(t) {
+      const p = Math.min(1, (t - t0) / dur);
+      const eased = 1 - Math.pow(1 - p, 3);
+      fn(from + (to - from) * eased);
+      if (p < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  /* animatedBars: builds a bar chart ONCE and exposes .set(values, labels)
+     which smoothly tweens each bar to its new value (the "moving" effect). */
+  function animatedBars(el, items, opts = {}) {
+    const colors = opts.colors || ["#FF5C3D", "#7B61C4", "#1D7A45", "#43CFEE", "#40C8E0"];
+    const W = 700, H = 220, P = { l: 56, r: 16, t: 14, b: 30 };
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, style: "width:100%;height:auto;display:block" });
+    el.appendChild(svg);
+    const base = H - P.b, plotH = H - P.t - P.b;
+    const cw = (W - P.l - P.r) / items.length;
+    const maxRef = Math.max(...items.map(it => it.value), 1);
+
+    // gridlines
+    for (let g = 0; g <= 4; g++) {
+      const y = base - (g / 4) * plotH;
+      svg.appendChild(svgEl("line", { x1: P.l, x2: W - P.r, y1: y, y2: y, stroke: "#16181d14" }));
+      const lab = svgEl("text", { x: P.l - 8, y: y + 4, "text-anchor": "end", "font-size": 10, fill: "#5a616d", class: "axl" });
+      lab.textContent = fmtAxis((maxRef / 4) * g); svg.appendChild(lab);
+    }
+    // bars
+    const bars = [], xlabs = [];
+    items.forEach((it, i) => {
+      const x = P.l + cw * i + cw * 0.25;
+      const r = svgEl("rect", { x, y: base, width: cw * 0.5, height: 0, rx: 3, fill: colors[i % colors.length] });
+      svg.appendChild(r);
+      bars.push(r);
+      const xl = svgEl("text", { x: P.l + cw * i + cw * 0.5, y: H - P.b + 16, "text-anchor": "middle", "font-size": 10, fill: "#5a616d" });
+      xl.textContent = it.label; svg.appendChild(xl); xlabs.push(xl);
+      // enter-glow animation
+      r.style.animation = "fm-seg .6s var(--ease) both";
+      r.style.animationDelay = (i * 90) + "ms";
+    });
+
+    function layout(vals, ref) {
+      vals.forEach((v, i) => {
+        const h = Math.max(2, (v / ref) * plotH);
+        bars[i].setAttribute("height", h);
+        bars[i].setAttribute("y", base - h);
+      });
+      for (let g = 0; g <= 4; g++) {
+        const ax = svg.querySelectorAll(".axl")[g];
+        if (ax) ax.textContent = fmtAxis((ref / 4) * g);
+      }
+    }
+    // initial: grow from 0 to values
+    const startVals = items.map(() => 0);
+    layout(startVals, maxRef);
+    tween(0, 1, p => {
+      layout(items.map((it, i) => it.value * p), maxRef);
+    }, 900);
+
+    // public: smoothly move to new values (also updates labels)
+    svg.set = function (newItems) {
+      const from = svg.cur || newItems.map(() => 0);
+      const to = newItems.map(it => it.value);
+      const ref = Math.max(...to, 1);
+      const fromVals = newItems.map((it, i) => (from[i] != null ? from[i] : 0));
+      newItems.forEach((it, i) => { if (xlabs[i]) xlabs[i].textContent = it.label; });
+      tween(0, 1, p => {
+        layout(newItems.map((_, i) => fromVals[i] + (to[i] - fromVals[i]) * p), ref);
+      });
+      svg.cur = to;
+    };
+    svg.cur = items.map(it => it.value);
+    return svg;
+  }
+
   const modules = {};
   function register(m) { modules[m.id] = m; }
 
@@ -379,6 +457,7 @@ window.FinOps = (function () {
     staggerList(root);
   }
 
-  return { usd, money, moneyUSD, setCurrency, syncChrome, fmtAxis, svgEl, stackedBars, groupedBars, doughnut, register, modules, init, sharedViews, go,
+  return { usd, money, moneyUSD, setCurrency, syncChrome, fmtAxis, svgEl, stackedBars, groupedBars, doughnut,
+    animatedBars, tween, register, modules, init, sharedViews, go,
     animateIn, countUp, staggerList };
 })();
