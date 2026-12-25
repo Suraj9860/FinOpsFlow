@@ -1,0 +1,12 @@
+.env
+.venv/
+venv/
+*.duckdb
+*.duckdb.wal
+data/FinOpsFlow_Billing.csv
+data/raw/*
+!data/raw/.gitkeep
+data/cleaned/*
+!data/cleaned/.gitkeep
+__pycache__/
+*.py[cod]
