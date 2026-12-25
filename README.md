@@ -21,6 +21,22 @@ pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
+## Python unit economics and allocation dashboard
+
+The standalone Python dashboard project lives in
+[`python-finopsflow/README.md`](python-finopsflow/README.md). From the
+repository root, install its dependencies, load an authorized local billing
+export, and start it with:
+
+```powershell
+pip install -r python-finopsflow/requirements.txt
+python python-finopsflow/database.py
+python -m streamlit run python-finopsflow/app.py
+```
+
+Its billing export is not included in the repository. Place an authorized
+`FinOpsFlow_Billing.csv` file in `python-finopsflow/data/` before loading data.
+
 ## Data
 
 `data/FinOpsFlow_Billing.csv` contains synthetic USD billing records, not
