@@ -1,6 +1,6 @@
 # FinOpsFlow — Cloud Cost Intelligence & Unit Economics Engine
 
-**Version 0.4.8** | Developed by Suraj Molawade
+**Version 0.4.9** | Developed by Suraj Molawade
 
 Interactive multi-cloud FinOps analytics built with Python, SQL, DuckDB, Streamlit and Plotly.
 
@@ -88,3 +88,6 @@ ML validation. Do not disable security policy to run the application.
 Generated warehouses, processed data, Python caches and temporary review reports
 are excluded from Git by the existing ignore rules. Keep the original CSV and
 application source files in the deployed branch.
+
+## FinOps Action Center
+Independent six-module review queue with session-only ownership, status, notes and CSV export. See UPDATE_v0.4.9.md.

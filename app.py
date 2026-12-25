@@ -5,7 +5,7 @@ st.set_page_config(page_title="FinOpsFlow", layout="wide")
 
 from common.premium_theme import apply_theme
 apply_theme()
-st.sidebar.title("FinOpsFlow v0.4.8")
+st.sidebar.title("FinOpsFlow v0.4.9")
 from common.cloud_bootstrap import ensure_warehouse, WarehouseStartupError
 
 try:
@@ -22,5 +22,6 @@ pages = [
     st.Page("dashboards/04_Cost_Allocation/dashboard.py", title="Cost Allocation", url_path="cost_allocation", default=False),
     st.Page("dashboards/05_Anomaly_Detection/dashboard.py", title="Anomaly Detection", url_path="anomaly_detection", default=False),
     st.Page("dashboards/06_Cost_Optimization/dashboard.py", title="Cost Optimization", url_path="cost_optimization", default=False),
+    st.Page("dashboards/07_FinOps_Action_Center/dashboard.py", title="FinOps Action Center", url_path="action_center"),
 ]
 st.navigation(pages).run()
