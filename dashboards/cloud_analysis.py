@@ -2,7 +2,14 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from dashboards.billing_common import filter_billing, load_billing, render_filter_sidebar
+from dashboards.billing_common import (
+    add_monthly_line,
+    filter_billing,
+    load_billing,
+    monthly_cost,
+    render_filter_sidebar,
+    service_cost_breakdown,
+)
 from utils.theme import LIGHT_CHART_COLORS, apply_dashboard_theme, style_dashboard_plotly_chart, style_section_header
 
 
@@ -55,6 +62,8 @@ def render() -> None:
     columns[2].metric("Active resources", int(filtered["ResourceId"].nunique()) if not filtered.empty else 0)
     columns[3].metric("Services", int(filtered["ServiceName"].nunique()) if not filtered.empty else 0)
 
+    add_monthly_line(monthly_cost(filtered), "Monthly Cost Trends")
+
     left, right = st.columns(2)
     with left:
         by_provider = (
@@ -73,11 +82,7 @@ def render() -> None:
 
     left, right = st.columns(2)
     with left:
-        by_service = (
-            filtered.groupby("ServiceName", as_index=False)["EffectiveCost"].sum()
-            .sort_values("EffectiveCost", ascending=False)
-            if not filtered.empty else pd.DataFrame(columns=["ServiceName", "EffectiveCost"])
-        )
+        by_service = service_cost_breakdown(filtered)
         _bar(by_service, "ServiceName", "EffectiveCost", "Top Services", horizontal=True)
     with right:
         by_charge = (
@@ -86,3 +91,27 @@ def render() -> None:
             if not filtered.empty else pd.DataFrame(columns=["ChargeCategory", "EffectiveCost"])
         )
         _bar(by_charge, "ChargeCategory", "EffectiveCost", "Cost by Charge Category")
+
+    style_section_header("Service Cost Breakdown")
+    if by_service.empty:
+        st.info("No service costs match the selected filters.")
+    else:
+        service_detail = by_service.rename(
+            columns={
+                "ServiceName": "Service",
+                "EffectiveCost": "Effective cost",
+                "Resources": "Resources",
+                "Records": "Charge records",
+                "Share": "Cost share",
+                "CostPerResource": "Cost per resource",
+                "CostPerRecord": "Cost per charge record",
+            }
+        ).copy()
+        for column in ("Effective cost", "Cost per resource", "Cost per charge record"):
+            service_detail[column] = service_detail[column].map(
+                lambda value: "${:,.4f}".format(value)
+            )
+        service_detail["Cost share"] = service_detail["Cost share"].map(
+            lambda value: "{:.1%}".format(value)
+        )
+        st.dataframe(service_detail, width="stretch", hide_index=True)

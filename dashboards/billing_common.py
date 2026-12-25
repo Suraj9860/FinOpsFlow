@@ -132,6 +132,36 @@ def monthly_cost(frame: pd.DataFrame) -> pd.DataFrame:
     )
 
 
+def service_cost_breakdown(frame: pd.DataFrame) -> pd.DataFrame:
+    """Summarize effective cost and unit metrics for each service."""
+    columns = [
+        "ServiceName",
+        "EffectiveCost",
+        "Resources",
+        "Records",
+        "Share",
+        "CostPerResource",
+        "CostPerRecord",
+    ]
+    if frame.empty:
+        return pd.DataFrame(columns=columns)
+
+    result = (
+        frame.groupby("ServiceName", as_index=False)
+        .agg(
+            EffectiveCost=("EffectiveCost", "sum"),
+            Resources=("ResourceId", "nunique"),
+            Records=("ResourceId", "size"),
+        )
+        .sort_values("EffectiveCost", ascending=False)
+    )
+    total = float(result["EffectiveCost"].sum())
+    result["Share"] = result["EffectiveCost"] / total if total else 0.0
+    result["CostPerResource"] = result["EffectiveCost"] / result["Resources"]
+    result["CostPerRecord"] = result["EffectiveCost"] / result["Records"]
+    return result[columns].reset_index(drop=True)
+
+
 def add_monthly_line(frame: pd.DataFrame, title: str) -> None:
     style_section_header(title)
     if frame.empty:

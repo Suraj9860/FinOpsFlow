@@ -38,7 +38,10 @@ streamlit run dashboards/unit_economics.py
 
 All pages share date, provider, region, service, business-unit, and charge-category
 filters. Unit economics uses resource and charge-record counts from the billing
-export to calculate cost per resource and cost per charge record.
+export to calculate cost per resource and cost per charge record, including
+service-level cost share and unit-cost comparisons. Cloud Cost Analysis includes
+monthly billed/effective cost trends and a service-level cost and resource
+breakdown.
 
 ## Cloud cost data ingestion and analysis
 
