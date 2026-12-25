@@ -92,6 +92,57 @@ def _validate_text_columns(frame: pd.DataFrame, columns: Sequence[str], label: s
             )
 
 
+def preprocess_cloud_costs(frame: pd.DataFrame) -> pd.DataFrame:
+    """Normalize and validate an uploaded cloud-cost CSV frame."""
+    cleaned = frame.copy()
+    cleaned.columns = [str(column).strip() for column in cleaned.columns]
+    if cleaned.columns.duplicated().any():
+        raise ValueError("Cloud cost data has duplicate column names.")
+
+    missing_columns = [
+        column for column in CLOUD_COST_COLUMNS if column not in cleaned.columns
+    ]
+    if missing_columns:
+        raise ValueError(
+            "Cloud cost data is missing required columns: {0}".format(
+                ", ".join(missing_columns)
+            )
+        )
+
+    cleaned = cleaned[CLOUD_COST_COLUMNS].copy()
+    cleaned = cleaned.loc[~cleaned.isna().all(axis=1)].copy()
+    if cleaned.empty:
+        raise ValueError("Cloud cost data contains no records.")
+
+    _validate_text_columns(
+        cleaned,
+        ["record_id", "cloud_provider", "service", "department", "team", "project"],
+        "Cloud costs",
+    )
+
+    parsed_dates = pd.to_datetime(cleaned["date"], errors="coerce")
+    invalid_dates = parsed_dates.isna()
+    if invalid_dates.any():
+        raise ValueError(
+            "Cloud costs contain {0} invalid date value(s).".format(
+                int(invalid_dates.sum())
+            )
+        )
+    cleaned["date"] = parsed_dates.dt.date
+
+    values = pd.to_numeric(cleaned["cost_usd"], errors="coerce")
+    invalid_values = values.isna() | ~values.map(math.isfinite) | values.lt(0)
+    if invalid_values.any():
+        raise ValueError(
+            "Cloud costs column 'cost_usd' must contain finite non-negative numbers."
+        )
+    cleaned["cost_usd"] = values.astype("float64")
+
+    if cleaned["record_id"].duplicated().any():
+        raise ValueError("Cloud costs contain duplicate record_id values.")
+    return cleaned.reset_index(drop=True)
+
+
 def _convert_date_column(frame: pd.DataFrame, label: str) -> None:
     """Convert ISO date strings to Python date values for DuckDB DATE columns."""
     parsed_dates = pd.to_datetime(frame["date"], format="%Y-%m-%d", errors="coerce")
@@ -131,17 +182,7 @@ def _validate_numeric_column(
 def _read_cloud_costs(csv_path: Union[str, Path] = CLOUD_COSTS_CSV) -> pd.DataFrame:
     """Read cloud costs and validate required fields and values."""
     frame = _read_csv(csv_path, CLOUD_COST_COLUMNS)
-    _validate_text_columns(
-        frame,
-        ["record_id", "cloud_provider", "service", "department", "team", "project"],
-        "Cloud costs",
-    )
-    _convert_date_column(frame, "Cloud costs")
-    _validate_numeric_column(frame, "cost_usd", "Cloud costs")
-
-    if frame["record_id"].duplicated().any():
-        raise ValueError("Cloud costs contain duplicate record_id values.")
-    return frame
+    return preprocess_cloud_costs(frame)
 
 
 def _read_business_metrics(
@@ -181,6 +222,52 @@ def _insert_frame(
         connection.unregister(frame_name)
 
 
+def _replace_cloud_costs(
+    connection: duckdb.DuckDBPyConnection,
+    cloud_costs: pd.DataFrame,
+) -> None:
+    """Replace the cloud-cost table contents inside the caller's transaction."""
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS cloud_costs (
+            record_id VARCHAR PRIMARY KEY,
+            date DATE NOT NULL,
+            cloud_provider VARCHAR NOT NULL,
+            service VARCHAR NOT NULL,
+            department VARCHAR NOT NULL,
+            team VARCHAR NOT NULL,
+            project VARCHAR NOT NULL,
+            cost_usd DOUBLE NOT NULL CHECK (cost_usd >= 0)
+        )
+        """
+    )
+    connection.execute("DELETE FROM cloud_costs")
+    _insert_frame(
+        connection, "cloud_costs", "_cloud_costs_frame",
+        cloud_costs, CLOUD_COST_COLUMNS,
+    )
+
+
+def load_cloud_costs_frame(
+    frame: pd.DataFrame,
+    db_path: Union[str, Path] = DATABASE_PATH,
+) -> int:
+    """Validate uploaded cloud costs and atomically replace their database rows."""
+    cloud_costs = preprocess_cloud_costs(frame)
+    connection = get_connection(db_path)
+    try:
+        connection.execute("BEGIN TRANSACTION")
+        try:
+            _replace_cloud_costs(connection, cloud_costs)
+            connection.execute("COMMIT")
+        except Exception:
+            connection.execute("ROLLBACK")
+            raise
+        return len(cloud_costs)
+    finally:
+        connection.close()
+
+
 def load_data(
     cloud_costs_path: Union[str, Path] = CLOUD_COSTS_CSV,
     business_metrics_path: Union[str, Path] = BUSINESS_METRICS_CSV,
@@ -200,20 +287,6 @@ def load_data(
         try:
             connection.execute(
                 """
-                CREATE TABLE IF NOT EXISTS cloud_costs (
-                    record_id VARCHAR PRIMARY KEY,
-                    date DATE NOT NULL,
-                    cloud_provider VARCHAR NOT NULL,
-                    service VARCHAR NOT NULL,
-                    department VARCHAR NOT NULL,
-                    team VARCHAR NOT NULL,
-                    project VARCHAR NOT NULL,
-                    cost_usd DOUBLE NOT NULL CHECK (cost_usd >= 0)
-                )
-                """
-            )
-            connection.execute(
-                """
                 CREATE TABLE IF NOT EXISTS business_metrics (
                     date DATE NOT NULL,
                     department VARCHAR NOT NULL,
@@ -226,13 +299,8 @@ def load_data(
                 """
             )
 
-            # Clear both tables before inserting, making this a safe full refresh.
-            connection.execute("DELETE FROM cloud_costs")
+            _replace_cloud_costs(connection, cloud_costs)
             connection.execute("DELETE FROM business_metrics")
-            _insert_frame(
-                connection, "cloud_costs", "_cloud_costs_frame",
-                cloud_costs, CLOUD_COST_COLUMNS,
-            )
             _insert_frame(
                 connection, "business_metrics", "_business_metrics_frame",
                 business_metrics, BUSINESS_METRIC_COLUMNS,
@@ -373,8 +441,6 @@ def load_billing_data(
                 )
                 """
             )
-            connection.execute("DROP TABLE IF EXISTS cloud_costs")
-            connection.execute("DROP TABLE IF EXISTS business_metrics")
             connection.execute("DELETE FROM billing")
             connection.register("_billing_frame", frame)
             connection.execute(

@@ -40,6 +40,19 @@ All pages share date, provider, region, service, business-unit, and charge-categ
 filters. Unit economics uses resource and charge-record counts from the billing
 export to calculate cost per resource and cost per charge record.
 
+## Cloud cost data ingestion and analysis
+
+Use **Cloud Cost Data Ingestion** in the sidebar to upload a CSV with these
+columns: `record_id`, `date`, `cloud_provider`, `service`, `department`,
+`team`, `project`, and `cost_usd`. The upload is cleaned by trimming text,
+dropping fully blank rows, parsing dates, and validating required values,
+unique record IDs, and non-negative finite costs. Invalid data is rejected
+before the database is changed.
+
+After loading the validated CSV, open **Uploaded Cost Analysis** to compare
+total cloud costs by provider, service, project, and month. Uploading replaces
+only the cloud-cost records; the billing dashboard data remains separate.
+
 ## Cost allocation dashboard
 
 Start the allocation dashboard from the project root with:

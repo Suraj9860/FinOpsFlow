@@ -7,6 +7,8 @@ import streamlit as st
 
 from dashboards.executive_overview import render as render_executive_overview
 from dashboards.cloud_analysis import render as render_cloud_analysis
+from dashboards.data_ingestion import render as render_data_ingestion
+from dashboards.uploaded_cost_analysis import render as render_uploaded_cost_analysis
 from dashboards.cost_allocation import render as render_cost_allocation
 from dashboards.unit_economics import render as render_unit_economics
 from dashboards.anomaly_detection import render as render_anomaly_detection
@@ -21,6 +23,8 @@ from utils.theme import (
 PAGE_RENDERERS: Dict[str, Optional[Callable[[], None]]] = {
     "Executive Overview": render_executive_overview,
     "Cloud Cost Analysis": render_cloud_analysis,
+    "Cloud Cost Data Ingestion": render_data_ingestion,
+    "Uploaded Cost Analysis": render_uploaded_cost_analysis,
     "Unit Economics": render_unit_economics,
     "Cost Allocation": render_cost_allocation,
     "Anomaly Detection": render_anomaly_detection,
