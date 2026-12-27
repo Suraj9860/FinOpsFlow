@@ -1,3 +1,4 @@
+from common.export_safety import safe_csv
 import streamlit as st
 import plotly.express as px
 import plotly.graph_objects as go
@@ -5,9 +6,8 @@ from common.sql_analytics import filters, query
 from common.presentation import chart, compact, money
 from common.cost_allocation import METHODS, allocate_months, recipients, summarize, display_amounts, export
 
-st.title("Cost Allocation")
-st.caption("Business-unit showback and shared cloud cost distribution")
-st.info("Synthetic development billing. Allocations are modeled showback amounts, not actual departmental invoices.")
+from common.sql_analytics import provenance
+st.info(provenance()+". Allocations are modeled showback amounts, not actual departmental invoices.")
 where, params, rev, currency = filters()
 basis_label = st.radio("Cost basis", ["Effective cost", "Billed cost"], horizontal=True)
 basis = {"Effective cost": "EffectiveCost", "Billed cost": "BilledCost"}[basis_label]
@@ -107,7 +107,7 @@ st.subheader("Monthly reconciliation audit")
 st.dataframe(display_amounts(audit), hide_index=True, width="stretch")
 st.caption("All amounts are net of credits; a zero net amount does not imply that no individual charges or credits occurred.")
 def report(frame):
-    return export(frame,currency,method,basis_label,params[1],params[2],params[3:],custom).to_csv(index=False)
+    return safe_csv(export(frame,currency,method,basis_label,params[1],params[2],params[3:],custom))
 a,b,c = st.columns(3)
 a.download_button("Export showback summary", report(summary), "allocation_summary.csv", "text/csv")
 b.download_button("Export monthly detail", report(detail), "allocation_monthly.csv", "text/csv")

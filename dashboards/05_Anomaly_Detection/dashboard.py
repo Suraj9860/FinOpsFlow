@@ -1,3 +1,4 @@
+from common.export_safety import safe_csv
 import streamlit as st
 import pandas as pd
 import plotly.express as px
@@ -6,9 +7,8 @@ from common.sql_analytics import filters, query
 from common.presentation import chart, compact, money
 from common.anomaly_detection import HISTORY_DAYS, METHODS, detect, report, isolation_forest_status, MLUnavailableError
 
-st.title("Anomaly Detection")
-st.caption("Time-aware cloud cost screening and investigation")
-st.info("Synthetic development billing. Statistical and machine-learning flags are investigation candidates, not verified billing errors or savings.")
+from common.sql_analytics import provenance
+st.info(provenance()+". Statistical and machine-learning flags are investigation candidates, not verified billing errors or savings.")
 where, params, rev, currency = filters()
 start, end = params[1:3]
 a,b = st.columns(2)
@@ -59,7 +59,6 @@ if daily.empty:
     st.warning("No matching billing observations.")
     st.stop()
 
-@st.cache_data(ttl=300, show_spinner=False)
 def screen(frame, method, threshold, contamination, direction, minimum):
     return detect(frame, method, threshold, contamination, direction, minimum)
 
@@ -155,7 +154,7 @@ else:
 
 st.subheader("Export review evidence")
 def csv(frame):
-    return report(frame,currency,scope_label,basis_label,method,threshold,contamination,direction,minimum,start,end,params[3:]).to_csv(index=False)
+    return safe_csv(report(frame,currency,scope_label,basis_label,method,threshold,contamination,direction,minimum,start,end,params[3:]).assign(data_provenance=provenance()))
 a,b = st.columns(2)
 a.download_button("Export flagged days",csv(flagged),"anomaly_review.csv","text/csv")
 b.download_button("Export daily scoring audit",csv(d),"anomaly_daily_audit.csv","text/csv")

@@ -5,10 +5,12 @@ from common.sql_analytics import filters, query
 from common.presentation import chart, compact, money
 from common.unit_economics import daily_economics, summarize, totals, monthly_changes, export_table
 
-st.title("Unit Economics")
-st.caption("Cloud efficiency per unit of business activity")
 st.warning("Simulated 2025 operational telemetry. These are scenario results, not measured customer economics.")
 where, params, rev, currency = filters()
+from common.sql_analytics import selected_import
+if selected_import() is not None:
+    st.info("Unit economics requires measured operational telemetry. The existing simulated 2025 customer model is available with the Demo dataset only. Switch to Demo in the sidebar.")
+    st.stop()
 billing = query("SELECT ChargePeriodStart AS day, sum(EffectiveCost) AS cost FROM billing"+where+
                 " GROUP BY 1 ORDER BY 1", params, rev)
 if billing.empty:

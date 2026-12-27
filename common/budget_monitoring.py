@@ -1,3 +1,4 @@
+from common.export_safety import safe_csv
 
 from datetime import date, timedelta
 from calendar import monthrange
@@ -67,7 +68,7 @@ def render_budget(where, params, rev, currency, basis):
     st.divider()
     st.header("Budget Monitoring")
     st.info(
-        "Planning scenario using synthetic billing. "
+        "Planning scenario using selected billing. "
         "Budgets are user-defined, not approved company budgets."
     )
 
@@ -221,7 +222,7 @@ def render_budget(where, params, rev, currency, basis):
 
     st.download_button(
         "Export budget report",
-        df.to_csv(index=False),
+        safe_csv(df),
         "budget_monitoring.csv",
         "text/csv",
         key="budget_export"

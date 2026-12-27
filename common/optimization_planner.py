@@ -1,4 +1,5 @@
 """Multi-service optimization scenarios, with signed portfolio reconciliation."""
+from common.export_safety import safe_csv
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from calendar import monthrange
@@ -135,7 +136,7 @@ def render_optimization_planner(ctx):
     _, params, revision, currency = ctx
     st.divider()
     st.subheader("Savings scenario planner")
-    st.info("Illustrative savings on synthetic historical billing, not confirmed opportunities "
+    st.info("Illustrative savings on selected historical billing, not confirmed opportunities "
             "or future forecasts. The scenario reduces positive net provider/service groups only; "
             "net credit groups and all unselected groups stay unchanged.")
     months = full_months(params[1], params[2])
@@ -253,7 +254,7 @@ def render_optimization_planner(ctx):
     export["Reduction %"] = [str(r["rate"]) for r in rows]
     metadata = {"Baseline month": month.strftime("%Y-%m"), "Currency": currency,
                 "Cost basis": basis_label, "Provider scope": ", ".join(map(str, params[3:])),
-                "Provenance": "Synthetic historical billing; hypothetical scenario"}
+                "Provenance": "Selected historical billing; hypothetical scenario"}
     for k,v in metadata.items():
         export[k] = v
     summary_export = {k.removesuffix("_cents"): f"{as_money(v):.2f}"
@@ -263,9 +264,9 @@ def render_optimization_planner(ctx):
     summary_export.update(metadata)
     summary_export["Annualization assumption"] = "12 identical months; immediate change; no recurring cost"
     a,b = st.columns(2)
-    a.download_button("Export service optimization plan", export.to_csv(index=False),
+    a.download_button("Export service optimization plan", safe_csv(export),
                       f"finopsflow_optimization_{month:%Y_%m}.csv", "text/csv", key="opt047_detail")
-    b.download_button("Export portfolio scenario summary", pd.DataFrame([summary_export]).to_csv(index=False),
+    b.download_button("Export portfolio scenario summary", safe_csv(pd.DataFrame([summary_export])),
                       f"finopsflow_scenario_{month:%Y_%m}.csv", "text/csv", key="opt047_summary")
     # Return the exact displayed scenario to the page-level reporting section.
     return month, basis_label, rows, summary

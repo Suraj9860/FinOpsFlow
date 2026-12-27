@@ -1,4 +1,5 @@
 """Budget planning section for Executive Overview; reuses its filtered warehouse."""
+from common.export_safety import safe_csv
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -12,7 +13,7 @@ def render_budget_planning(ctx):
     where, params, rev, currency = ctx
     start, end = params[1:3]
     st.subheader("Budget planning & cost forecast")
-    st.caption("Scenario planning on synthetic billing. Projections are not live forecasts or approved budgets.")
+    st.caption("Scenario planning on selected billing. Projections are not live forecasts or approved budgets.")
     method_label = st.radio("Cost basis", ["Effective cost", "Billed cost"], horizontal=True, key="budget045_basis")
     cost_field = "EffectiveCost" if method_label == "Effective cost" else "BilledCost"
     daily = query(
@@ -93,5 +94,5 @@ def render_budget_planning(ctx):
     out["history_through"] = tail[-1][0].strftime("%Y-%m")
     out["provider_scope"] = ", ".join(map(str, params[3:]))
     st.dataframe(out[["month","projected_cost","monthly_budget","variance","status"]], hide_index=True, width="stretch")
-    st.download_button("Export budget forecast", out.to_csv(index=False),
+    st.download_button("Export budget forecast", safe_csv(out),
                        "finopsflow_budget_forecast.csv", "text/csv", key="budget045_export")

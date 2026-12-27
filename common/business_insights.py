@@ -287,7 +287,7 @@ def optimization_insights(services, scenario, currency):
     return result
 
 
-def make_report(page, params, revision, basis, scope, findings, generated_at=None):
+def make_report(page, params, revision, basis, scope, findings, generated_at=None, provenance="Synthetic development billing"):
     if page not in PAGES or not findings:
         raise ValueError("Unknown dashboard or empty insights.")
     stamp = generated_at or datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -297,7 +297,7 @@ def make_report(page, params, revision, basis, scope, findings, generated_at=Non
         "currency":str(params[0]), "providers":", ".join(map(str,params[3:])),
         "cost_basis":basis, "scope_and_assumptions":scope_text,
         "warehouse_revision":str(revision), "generated_at_utc":stamp,
-        "provenance":"Synthetic development billing; interpretation and modeled assumptions only",
+        "provenance":provenance+"; interpretation and modeled assumptions only",
     }
     return [{**metadata, **row} for row in findings]
 
@@ -327,7 +327,7 @@ def render_insights(page, params, revision, basis, scope, findings):
     st.header("Business insights & recommended actions")
     st.caption(f"{params[1]} to {params[2]} · {params[0]} · {basis} · "
                f"{', '.join(map(str,params[3:]))}. Derived from the current displayed analysis; "
-               "synthetic billing and modeled assumptions are not real business outcomes.")
+               "billing interpretation and modeled assumptions are not verified business outcomes.")
     if scope:
         with st.expander("Analysis scope and assumptions"):
             for name,value in scope.items():
@@ -340,7 +340,8 @@ def render_insights(page, params, revision, basis, scope, findings):
             st.write(row["recommended_action"])
             st.markdown("**Business impact**")
             st.write(row["business_impact"])
-    report=make_report(page,params,revision,basis,scope,findings)
+    from common.sql_analytics import provenance
+    report=make_report(page,params,revision,basis,scope,findings,provenance=provenance())
     key="finops048_insight_reports"
     snapshots=dict(st.session_state.get(key,{}))
     snapshots[page]=report

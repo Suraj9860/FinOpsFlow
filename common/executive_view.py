@@ -1,0 +1,84 @@
+import streamlit as st
+from hashlib import sha256
+import plotly.graph_objects as go
+from common.premium_theme import kpi, insight_panels, palette
+from common.presentation import compact,money,chart,COLORS
+from common.executive_summary import calculate
+from common.business_insights import executive_insights
+from common.sql_analytics import query
+
+def render_executive(ctx,k,providers,services,monthly):
+    where,params,rev,currency=ctx
+    start,end=params[1:3]
+    tag=sha256(repr((rev,params[:3],tuple(sorted(params[3:])))).encode()).hexdigest()[:20]
+    cards_area=st.container()
+    charts_area=st.container()
+    insights_area=st.container()
+    with st.expander('Executive assumptions · savings scenario & budget',expanded=False):
+        a,b=st.columns(2)
+        rate=a.slider('Hypothetical reduction (%)',0,50,10,key='executive_rate050',help='Applied to five largest positive-net provider/service groups in latest fully selected and observed month; not confirmed savings.')
+        budget=b.number_input(f'Selected-period budget ({currency})',min_value=0.0,value=0.0,step=1000.0,key='executive_budget050_'+tag,help='Set a budget covering the entire selected period and providers. Zero means not configured.')
+        st.caption('Anomaly count uses robust baseline, 3.5 threshold, increases only; it is not a live alert count.')
+    result=calculate(ctx,query,rate,budget)
+    delta=result['delta']
+    note=f'{delta:+.1f}% vs preceding equal-length period' if delta is not None else 'Previous period coverage unavailable'
+    slots=cards_area.columns(4)
+    kpi(slots[0],'Total Cloud Spend',compact(result['total'],currency),note,'blue','☁')
+    savings=result['savings']; month=result['scenario_month']
+    kpi(slots[1],'Modeled Savings',compact(savings,currency) if savings is not None else 'N/A',
+        f'{rate}% assumption · {month:%b %Y} / month' if month else 'Requires a fully observed calendar month','green','◉')
+    util=result['utilization']
+    kpi(slots[2],'Budget Utilization',f'{util:.1f}%' if util is not None else '—',
+        ('Set budget in assumptions' if budget<=0 else 'Incomplete provider coverage' if util is None else 'Over budget' if util>100 else 'Within selected-period budget'),'purple','◎')
+    flagged=result['flagged']
+    kpi(slots[3],'Flagged Anomaly Days',str(flagged) if flagged is not None else 'N/A',
+        f'{result["coverage"]} evaluated days · robust baseline','amber','⚠')
+    mode=charts_area.radio('Cloud spend trend view',['Spend','Forecast'],horizontal=True,label_visibility='collapsed',key='trend_mode050')
+    left,right=charts_area.columns([3,2],gap='medium')
+    with left:
+        fig=go.Figure()
+        fig.add_trace(go.Scatter(x=monthly.category,y=monthly.effective,mode='lines+markers',name='Effective spend',line=dict(color='#42d4ff',width=3),marker=dict(size=7,color='#69deff',line=dict(width=1,color='#c0f3ff')),fill='tozeroy',fillcolor='rgba(124,77,255,.25)',hovertemplate='%{x|%b %Y}<br>'+currency+' %{y:,.2f}<extra></extra>'))
+        if mode=='Forecast':
+            predictions=result['projection']
+            if predictions:
+                fig.add_trace(go.Scatter(x=[x[0] for x in predictions],y=[float(x[1]) for x in predictions],name='3-month average projection',mode='lines+markers',line=dict(color='#bb91ff',dash='dash',width=3)))
+            else: st.caption('Forecast needs three consecutive fully observed months across selected providers.')
+        fig.update_layout(title='Cloud Spend Trend'+(' · illustrative forecast' if mode=='Forecast' else ''),hovermode='x unified',showlegend=mode=='Forecast',yaxis_title=None,xaxis_title=None,legend=dict(orientation='h',y=-.2))
+        fig.update_xaxes(tickformat='%b %y',automargin=True)
+        fig.update_yaxes(tickprefix=currency+' ',tickformat='~s',automargin=True)
+        chart(fig,285)
+    with right:
+        amounts=providers.effective
+        if (amounts>=0).all() and amounts.sum()>0:
+            total=float(amounts.sum())
+            labels=[f'{r.category} · {float(r.effective)/total:.1%} · {compact(r.effective,currency)}' for r in providers.itertuples(index=False)]
+            fig=go.Figure(go.Pie(labels=labels,values=amounts,hole=.65,sort=False,textinfo='none',
+                marker=dict(colors=[COLORS.get(str(x),'#a485ff') for x in providers.category],line=dict(color=palette()['surface'],width=1)),
+                customdata=providers.category,hovertemplate='%{customdata}<br>'+currency+' %{value:,.2f}<br>%{percent}<extra></extra>'))
+            fig.add_annotation(x=.5,y=.5,xref='paper',yref='paper',showarrow=False,text='<b>'+compact(total,currency)+'</b><br>Total Spend',font=dict(size=14))
+            fig.update_layout(legend=dict(orientation='v',y=.5,yanchor='middle',x=1.025) if len(providers)<=4 else dict(orientation='h',y=-.12,x=.5,xanchor='center'))
+        else:
+            fig=go.Figure(go.Bar(x=providers.category,y=amounts,marker_color=[COLORS.get(str(x),'#a485ff') for x in providers.category]))
+        fig.update_layout(title='Spend by Cloud Provider')
+        chart(fig,285)
+    findings=executive_insights(k,providers,services,monthly,currency)
+    # Include a scoped, explicit savings scenario recommendation, not a verified opportunity.
+    if savings is not None:
+        lead=result['scenario_rows'][0]
+        from common.business_insights import finding
+        findings=[findings[0],finding('Modeled savings scenario',
+              f'{money(savings,currency)} modeled monthly reduction in {month:%B %Y}, applying a hypothetical {rate}% to up to five positive-net service groups.',
+              f'Investigate {lead["provider"]} / {lead["service"]}; {lead["investigation"]} Validate utilization and pricing before change.',
+              'Scenario only, not verified savings.'),*findings[1:]]
+    # Concise cover-page findings; the complete evidence narrative and exports remain below.
+    findings[0] = dict(findings[0],business_insight=f"{int(k.records):,} billing records represent {compact(k.effective,currency)} in net effective spend. Accounting differences are not verified savings.")
+    if savings is not None:
+        findings[1] = dict(findings[1],business_insight=f"{compact(savings,currency)} / month modeled at {rate}% on up to five positive-net groups in {month:%b %Y}.")
+    pos=providers[providers.effective.gt(0)].sort_values('effective',ascending=False)
+    for i,r in enumerate(findings):
+        if r['finding']=='Provider concentration' and not pos.empty:
+            leader=pos.iloc[0]
+            findings[i]=dict(r,business_insight=f"{leader.category} leads positive-net provider spend at {compact(leader.effective,currency)} ({float(leader.effective)/float(pos.effective.sum()):.1%} of positive-net provider groups).")
+    a,b=insights_area.columns([1,1.12],gap='medium')
+    insight_panels(a,b,findings)
+    insights_area.caption('Net effective cost includes credits. Trend buckets may be partial; modeled reductions and anomaly flags are investigation aids.')

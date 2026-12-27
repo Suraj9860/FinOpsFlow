@@ -1,6 +1,6 @@
 # FinOpsFlow — Cloud Cost Intelligence & Unit Economics Engine
 
-**Version 0.4.9** | Developed by Suraj Molawade
+**Version 0.5.0** | Developed by Suraj Molawade
 
 Interactive multi-cloud FinOps analytics built with Python, SQL, DuckDB, Streamlit and Plotly.
 
@@ -10,12 +10,12 @@ Interactive multi-cloud FinOps analytics built with Python, SQL, DuckDB, Streaml
 
 | Dashboard | What it covers |
 | --- | --- |
-| Executive Overview | Cloud billing KPIs, monthly and quarterly reports, period comparison, budget forecasts and reconciled cost-driver waterfall |
-| Cloud Cost Analysis | Provider, resource, service, region and department drill-down, filtered exports and billing bridge |
+| Executive Overview | Executive portfolio cards, cloud spend and provider charts, business insights, monthly and quarterly reports, period comparison, budget forecasts and reconciled cost-driver waterfall |
+| Cloud Cost Analysis | Provider, resource, service, region and department drill-down, filtered exports, billing bridge and Billing Data Hub (CSV/Parquet) |
 | Unit Economics | Cost per active user, premium user and API request using modeled activity assumptions |
 | Cost Allocation | Direct and shared-cost showback, allocation policies, reconciliation and user-defined budget monitoring |
 | Anomaly Detection | Time-aware robust statistical screening, optional Isolation Forest, investigation and report exports |
-| Cost Optimization | Cost-priority investigations, multi-service savings scenarios, annualized reductions, one-time cost and payback |
+| Cost Optimization | Cost-priority investigations, multi-service savings scenarios, annualized reductions, one-time cost, payback and integrated FinOps Action Center |
 
 ## Business insights and reporting
 
@@ -33,7 +33,6 @@ From the repository root:
 
 ```bash
 python -m pip install -r requirements.txt
-python src/build_warehouse.py
 python -m streamlit run app.py --server.port 8502
 ```
 
@@ -89,5 +88,13 @@ Generated warehouses, processed data, Python caches and temporary review reports
 are excluded from Git by the existing ignore rules. Keep the original CSV and
 application source files in the deployed branch.
 
-## FinOps Action Center
-Independent six-module review queue with session-only ownership, status, notes and CSV export. See UPDATE_v0.4.9.md.
+## Enterprise workspace (v0.5.0)
+Exactly six dashboards. The Action Center is a tab of Cost Optimization, not a separate sidebar page. Brand mark, daily rotating thought, dark/light CSS and Plotly themes, centralized dataset and billing controls, and executive summary are shared across the workspace. Native Streamlit controls and tables may retain their framework styling.
+ 
+### Billing Data Hub
+Open Cloud Cost Analysis and expand Billing Data Hub. Select a CSV or Parquet file and map each required field. Normalized and FOCUS-inspired subset; provider-specific exports require manual mapping/preparation. No cloud API connection or full FOCUS compliance. Charges are grouped by charge start date (UTC for timezone-aware data), not prorated. Both billed and effective cost must be in cent precision. Limits: 25 MB, 300,000 rows; no currency conversion. Duplicates are reported and retained for review. Optional dimensions may be Unknown. Only activate after reviewing totals.
+ 
+Imported billing is stored in the current session's memory. It never overwrites the demo CSV or DuckDB file. Switch back to Demo or remove the import using the top dataset control. Real operational telemetry is not present; the Unit Economics simulation is available only with the original Demo dataset. Use local CMD when handling confidential exports; this public demo has no enterprise identity or access-control layer.
+ 
+### Action Center
+Independent recommendations, priority, status, owner and notes. State/history are session-only. Export before ending the session. No verified savings are inferred. See UPDATE_v0.5.0.md.

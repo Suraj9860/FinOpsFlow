@@ -1,13 +1,11 @@
-import streamlit as st
 from pathlib import Path
+import streamlit as st
+from common.premium_theme import apply_theme, brand_header, sidebar_footer
 
-st.set_page_config(page_title="FinOpsFlow", layout="wide")
-
-from common.premium_theme import apply_theme
+st.set_page_config(page_title="FinOpsFlow", page_icon=str(Path(__file__).resolve().parent / 'assets/finopsflow.svg'), layout="wide", initial_sidebar_state="expanded")
 apply_theme()
-st.sidebar.title("FinOpsFlow v0.4.9")
 from common.cloud_bootstrap import ensure_warehouse, WarehouseStartupError
-
+from common.sql_analytics import dataset_controls, init_filters, provenance
 try:
     with st.spinner("Preparing billing warehouse..."):
         ensure_warehouse(Path(__file__).resolve().parent)
@@ -15,13 +13,35 @@ except WarehouseStartupError as error:
     st.error(str(error))
     st.stop()
 
-pages = [
-    st.Page("dashboards/01_Executive_Overview/dashboard.py", title="Executive Overview", url_path="executive_overview", default=True),
-    st.Page("dashboards/02_Cloud_Cost_Analysis/dashboard.py", title="Cloud Cost Analysis", url_path="cloud_cost_analysis", default=False),
-    st.Page("dashboards/03_Unit_Economics/dashboard.py", title="Unit Economics", url_path="unit_economics", default=False),
-    st.Page("dashboards/04_Cost_Allocation/dashboard.py", title="Cost Allocation", url_path="cost_allocation", default=False),
-    st.Page("dashboards/05_Anomaly_Detection/dashboard.py", title="Anomaly Detection", url_path="anomaly_detection", default=False),
-    st.Page("dashboards/06_Cost_Optimization/dashboard.py", title="Cost Optimization", url_path="cost_optimization", default=False),
-    st.Page("dashboards/07_FinOps_Action_Center/dashboard.py", title="FinOps Action Center", url_path="action_center"),
+specs = [
+    ("01_Executive_Overview","Executive Overview","executive_overview",":material/space_dashboard:"),
+    ("02_Cloud_Cost_Analysis","Cloud Cost Analysis","cloud_cost_analysis",":material/cloud:"),
+    ("03_Unit_Economics","Unit Economics","unit_economics",":material/layers:"),
+    ("04_Cost_Allocation","Cost Allocation","cost_allocation",":material/account_tree:"),
+    ("05_Anomaly_Detection","Anomaly Detection","anomaly_detection",":material/monitoring:"),
+    ("06_Cost_Optimization","Cost Optimization","cost_optimization",":material/energy_savings_leaf:"),
 ]
-st.navigation(pages).run()
+pages = [st.Page(f"dashboards/{folder}/dashboard.py", title=title, url_path=url, icon=icon, default=i==0) for i,(folder,title,url,icon) in enumerate(specs)]
+selected = st.navigation(pages,position="hidden")
+brand_header()
+for page in pages:
+    with st.sidebar.container(key='nav_current' if page.title == selected.title else 'nav_'+page.title.replace(' ','_')):
+        st.page_link(page)
+sidebar_footer()
+subtitles={
+    "Executive Overview":"Cloud financial performance, spending trends and key insights at a glance",
+    "Cloud Cost Analysis":"Multi-cloud spending, resource-level analytics and billing imports",
+    "Unit Economics":"Cloud efficiency per unit of business activity",
+    "Cost Allocation":"Business-unit showback and shared cloud cost distribution",
+    "Anomaly Detection":"Time-aware cloud cost screening and investigation",
+    "Cost Optimization":"Investigation priorities, modeled savings and action tracking",
+}
+header, controls=st.columns([2.15,1],vertical_alignment="center",gap="medium")
+with controls:
+    data_col,filter_col=st.columns([1,1])
+    dataset_controls(data_col)
+    init_filters(filter_col)
+with header:
+    st.title(selected.title)
+    st.caption(subtitles[selected.title]+' · '+provenance())
+selected.run()

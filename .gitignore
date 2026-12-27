@@ -15,3 +15,5 @@ data/processed/*.parquet
 
 # Temporary validation reports
 reports/billing_audit/review_rows.csv
+# Local update installer (generated separately)
+FinOps050.py

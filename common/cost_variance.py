@@ -1,4 +1,5 @@
 """Reconciled month-over-month cost attribution over fully observed billing months."""
+from common.export_safety import safe_csv
 from calendar import monthrange
 from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
@@ -283,6 +284,7 @@ def render_cost_variance(ctx):
     export["Cost basis"] = basis_label
     export["Grouping"] = grouping
     export["Providers"] = ", ".join(map(str, params[3:]))
-    export["Data provenance"] = "Synthetic development billing"
-    st.download_button("Export cost variance report", export.to_csv(index=False),
+    from common.sql_analytics import provenance
+    export["Data provenance"] = provenance()
+    st.download_button("Export cost variance report", safe_csv(export),
                        f"finopsflow_cost_variance_{month:%Y_%m}.csv", "text/csv", key="variance046_export")

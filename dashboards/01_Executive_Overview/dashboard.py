@@ -1,3 +1,4 @@
+from common.export_safety import safe_csv
 import streamlit as st
 import plotly.express as px
 import pandas as pd
@@ -5,8 +6,7 @@ from common.period_metrics import complete_months, growth_percent, previous_wind
 from common.sql_analytics import filters, query, aggregate
 from common.presentation import COLORS, money, metric, chart
 
-st.title('Executive Overview')
-st.caption('FinOpsFlow | Synthetic development billing | DuckDB analytics')
+from common.sql_analytics import provenance
 ctx=filters()
 where,params,rev,currency=ctx
 k=query('SELECT count(*) AS records, sum(BilledCost) AS billed, sum(EffectiveCost) AS effective FROM billing'+where,params,rev).iloc[0]
@@ -15,6 +15,10 @@ if not k.records:
 providers=aggregate('ProviderName',ctx)
 monthly=aggregate("date_trunc('month', ChargePeriodStart)",ctx).sort_values('category')
 services=aggregate('ServiceName',ctx)
+from common.executive_view import render_executive
+render_executive(ctx,k,providers,services,monthly)
+st.divider()
+st.header('Detailed financial analysis')
 days=(params[2]-params[1]).days+1
 cols=st.columns(3)
 metric(cols[0],'Total billed cost',k.billed,currency)
@@ -68,7 +72,7 @@ if len(full)>=2:
     if (last.category.year*12+last.category.month)-(prev.category.year*12+prev.category.month)==1 and prev.effective>0:
         growth=(last.effective/prev.effective-1)*100
         st.write(f'Latest complete month ({last.category:%B %Y}) effective cost changed **{growth:+.2f}%** versus {prev.category:%B %Y}.')
-st.download_button('Export monthly summary',monthly.to_csv(index=False),'monthly_summary.csv','text/csv')
+st.download_button('Export monthly summary',safe_csv(monthly),'monthly_summary.csv','text/csv')
 
 # FinOpsFlow v0.4.6: monthly cost variance
 from common.cost_variance import render_cost_variance
