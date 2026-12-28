@@ -104,7 +104,10 @@ FinOps.register({
       <div class="card">
         <h2>Derived economics</h2>
         <div class="note" id="derived"></div>
-        <button class="btn ghost" id="resetBtn" style="margin-top:12px">Reset to data baselines</button>
+        <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
+          <button class="btn ghost" id="resetBtn">Reset to data baselines</button>
+          <button class="btn" id="exportBtn">Export scenario (JSON)</button>
+        </div>
       </div>`;
 
         const el = (id) => document.getElementById(id);
@@ -181,6 +184,26 @@ FinOps.register({
           el("rAll").value = 0;
           rateClasses.forEach((c, i) => { rates[c].value = S.rates[c] = Math.round(lev.find(l => l.class === c).rate * 100); });
           refresh();
+        });
+
+        el("exportBtn").addEventListener("click", () => {
+          const d = calc();
+          const payload = {
+            source: "FinOpsFlow scenario planner",
+            period: D.meta.period,
+            assumptions: { deals_per_month: S.deals, avg_deal_value: S.avgDeal,
+              monthly_billed_cost: S.costMo, savings_rates_pct: { ...S.rates } },
+            results: { monthly_revenue: d.revenue, gross_margin: d.margin,
+              margin_pct: +d.marginPct.toFixed(1), margin_per_deal: +d.marginPerDeal.toFixed(0),
+              monthly_savings: +d.savings.toFixed(0), net_cost_after_savings: +d.netAfterSavings.toFixed(0),
+              break_even_deals_per_month: +d.breakEven.toFixed(2) },
+          };
+          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = "finops_scenario.json";
+          a.click();
+          URL.revokeObjectURL(a.href);
         });
 
         refresh();
