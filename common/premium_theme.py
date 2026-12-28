@@ -121,6 +121,8 @@ def apply_theme():
     [data-testid="stRadio"] label,[data-testid="stCheckbox"] label {color:var(--fo-text);}
     [data-testid="stFileUploaderDropzone"] {background:var(--fo-surface);border:1px dashed var(--fo-border);}
     .fo-brand{text-align:center;padding:0 0 12px;border-bottom:1px solid var(--fo-border);}
+    .st-key-dashboard_cover_charts{padding-top:1rem;}
+    .st-key-dashboard_cover_insights{padding-bottom:1rem;}
     .fo-logo{width:115px;display:block;margin:0 auto 3px;}
     .fo-wordmark{font-size:2rem;letter-spacing:-.065em;font-weight:800;line-height:1.2;color:var(--fo-text);}
     .fo-wordmark span{color:#179cf5;}
@@ -134,17 +136,18 @@ def apply_theme():
     .fo-footer b{color:#1cb1f4;}
     .fo-status{display:flex;justify-content:space-between;gap:6px;margin:0 0 12px;}
     .fo-status span:first-child:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#10d89a;margin-right:5px;}
-    .fo-kpi {height:138px;border:1px solid var(--fo-border);border-radius:15px;
+    .fo-kpi {min-height:138px;border:1px solid var(--fo-border);border-radius:15px;
       padding:14px 15px 12px;box-shadow:0 8px 20px var(--fo-shadow);
       background:radial-gradient(ellipse at 0 100%,var(--accent-soft),transparent 88%),linear-gradient(145deg,var(--fo-panel),var(--fo-surface));}
     .fo-kpi.blue{--accent:#179cff;--accent-soft:#079bff43;border-color:#2873c0;}
     .fo-kpi.green{--accent:#0cbda0;--accent-soft:#00bc8b3b;border-color:#087b83;}
     .fo-kpi.purple{--accent:#a15aff;--accent-soft:#8b36fc43;border-color:#7853b8;}
     .fo-kpi.amber{--accent:#f6a52f;--accent-soft:#ffa73538;border-color:#936749;}
+    .fo-kpi-top>div:last-child{min-width:0;}
     .fo-kpi-top{display:flex;align-items:center;gap:11px;min-height:68px;}
     .fo-kpi-icon{display:grid;place-items:center;background:var(--accent-soft);
       border:1px solid var(--accent);width:43px;height:43px;flex:0 0 43px;border-radius:50%;color:var(--accent);font-size:1.35rem;}
-    .fo-kpi-label{font-size:.9rem;color:var(--fo-muted);line-height:1.25;}
+    .fo-kpi-label{overflow-wrap:anywhere;font-size:.9rem;color:var(--fo-muted);line-height:1.25;}
     .fo-kpi-value{font-size:clamp(1.15rem,2.0vw,2.2rem);font-weight:750;color:var(--fo-text);letter-spacing:-.045em;line-height:1.3;overflow-wrap:anywhere;}
     .fo-kpi-note{font-size:.8rem;color:var(--fo-text);line-height:1.25;margin-top:6px;}
     .fo-panel-title{font-weight:700;color:var(--fo-text);font-size:1rem;margin:0 0 9px;}
@@ -165,7 +168,7 @@ def brand_header():
 def sidebar_footer():
     st.sidebar.markdown(f'<div class="fo-thought"><strong>✦ Thought of the Day</strong><em>“{escape(quote_for(date.today()))}”</em><small>The FinOps Mindset</small></div>', unsafe_allow_html=True)
     st.sidebar.radio("Appearance", ["Dark","Light"], key="appearance050", horizontal=True)
-    st.sidebar.markdown('<div class="fo-footer"><div class="fo-status"><span>Analytics Workspace</span><span>v0.5.0</span></div>Designed &amp; Developed by<br><b>Suraj Molawade</b><br><br>FinOpsFlow © 2026</div>', unsafe_allow_html=True)
+    st.sidebar.markdown('<div class="fo-footer"><div class="fo-status"><span>Analytics Workspace</span><span>v0.5.1</span></div>Designed &amp; Developed by<br><b>Suraj Molawade</b><br><br>FinOpsFlow © 2026</div>', unsafe_allow_html=True)
 
 def page_header(title, subtitle):
     st.title(title)

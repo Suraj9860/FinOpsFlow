@@ -6,6 +6,10 @@ import plotly.graph_objects as go
 from common.sql_analytics import filters, query
 from common.presentation import chart, compact, money
 from common.anomaly_detection import HISTORY_DAYS, METHODS, detect, report, isolation_forest_status, MLUnavailableError
+from common.dashboard_overview import DashboardOverview, flagged_distribution
+from common.business_insights import anomaly_insights, render_insights
+
+cover=DashboardOverview()
 
 from common.sql_analytics import provenance
 st.info(provenance()+". Statistical and machine-learning flags are investigation candidates, not verified billing errors or savings.")
@@ -39,7 +43,7 @@ if not ml_ready:
                "Ask the device administrator to review the approved Python and scikit-learn installation.")
     print("FinOpsFlow Isolation Forest unavailable:", ml_problem)
 available_methods = METHODS if ml_ready else (METHODS[0],)
-with st.expander("Detection policy", expanded=True):
+with st.expander("Detection policy", expanded=False):
     c1,c2,c3 = st.columns(3)
     method = c1.selectbox("Detection method",available_methods,index=len(available_methods)-1)
     threshold = c2.slider("Robust score threshold",2.0,6.0,3.5,.5,disabled=method==METHODS[1])
@@ -82,11 +86,12 @@ calendar_days = (end-start).days+1
 ml_available = int(d.ml_score.notna().sum())
 increase = flagged.loc[flagged.delta.gt(0),"delta"].sum()
 decrease = abs(float(flagged.loc[flagged.delta.lt(0),"delta"].sum()))
-a,b,c,dcol = st.columns(4)
-a.metric("Flagged days",len(flagged))
-b.metric("Days evaluated",f"{eligible}/{observed}")
-c.metric("Flagged upward difference",compact(increase,currency),help=money(increase,currency))
-dcol.metric("Flagged downward difference",compact(decrease,currency),help=money(decrease,currency))
+cover.cards([
+    ("Flagged Days",f"{len(flagged):,}","Days meeting the selected policy"),
+    ("Days Evaluated",f"{eligible}/{observed}","Evaluated / observed billing days"),
+    ("Upward Difference",compact(increase,currency),"Flagged differences vs modeled baseline"),
+    ("Downward Difference",compact(decrease,currency),"Magnitude of downward differences"),
+])
 st.caption(f"{scope_label} · {basis_label} · {observed} observed of {calendar_days} selected calendar days. "
            "Differences versus modeled baseline are not recoverable losses or savings.")
 if eligible < observed or (method != METHODS[0] and ml_available < observed):
@@ -96,7 +101,6 @@ if eligible < observed or (method != METHODS[0] and ml_available < observed):
 if observed < calendar_days:
     st.info("Missing billing days are not treated as zero, and charts show gaps.")
 
-st.subheader("Daily cost and historical baseline")
 # Reindex for visualization only, to show missing observations as gaps.
 series = d.set_index("day").reindex(pd.date_range(start,end,freq="D")).rename_axis("day").reset_index()
 fig = go.Figure()
@@ -107,8 +111,12 @@ for text,color in [("Increase","#F87171"),("Decrease","#FBBF24")]:
     fig.add_scatter(x=f.day,y=f.cost,mode="markers",name=f"Flagged {text.lower()}",
                     marker=dict(size=10,color=color),customdata=f[["reason","delta"]],
                     hovertemplate="%{x|%Y-%m-%d}<br>Cost: %{y:,.2f}<br>%{customdata[0]}<br>Difference: %{customdata[1]:,.2f}<extra></extra>")
-fig.update_layout(yaxis_title=f"Net cost ({currency})",legend=dict(orientation="h",y=1.08,x=0))
-chart(fig,400)
+fig.update_layout(title="Daily Cost & Historical Baseline",yaxis_title=f"Net cost ({currency})",legend=dict(orientation="h",y=-.22,x=0))
+cover.charts(fig,flagged_distribution(flagged),"Missing days stay as gaps. Flags are investigation candidates, not verified errors or savings.")
+findings=anomaly_insights(d,flagged,calendar_days,currency,method)
+cover.insights(findings)
+st.divider()
+st.header("Detailed anomaly investigation")
 if method != METHODS[1]:
     fig = px.line(series,x="day",y="robust_score",title="Robust deviation from baseline",
                   labels={"day":"Billing day","robust_score":"Signed robust score"})
@@ -161,10 +169,9 @@ b.download_button("Export daily scoring audit",csv(d),"anomaly_daily_audit.csv",
 st.info("Batch investigation is enabled; automated webhook delivery and live provider ingestion remain future work.")
 
 # FinOpsFlow v0.4.8: business insights and reporting
-from common.business_insights import anomaly_insights, render_insights
 render_insights("Anomaly Detection", params, rev, basis_label,
     {"Analysis scope": scope_label, "Scope level": level, "Method": method,
      "Robust threshold": threshold, "Isolation Forest training sensitivity": contamination,
      "Review direction": direction, "Minimum absolute difference": minimum,
      "Observed days": observed, "Evaluated days": eligible},
-    anomaly_insights(d, flagged, calendar_days, currency, method))
+    findings)

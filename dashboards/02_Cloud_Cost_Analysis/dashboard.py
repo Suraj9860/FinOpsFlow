@@ -6,6 +6,10 @@ from common.presentation import COLORS
 from common.sql_analytics import filters, aggregate, query
 from common.presentation import chart, money, compact
 from common.drilldown import narrow, concentration
+from common.dashboard_overview import DashboardOverview, trend_chart, distribution_chart
+from common.business_insights import cloud_insights, render_insights
+
+cover=DashboardOverview()
 
 from common.sql_analytics import provenance
 with st.expander('Billing Data Hub · Import CSV or Parquet'):
@@ -13,34 +17,47 @@ with st.expander('Billing Data Hub · Import CSV or Parquet'):
     render_import()
 ctx=filters(); where,params,rev,currency=ctx
 insight_params = tuple(params)
-st.subheader('Resource drill-down')
-st.caption('Filters apply to every chart and export on this page. Empty selection means all available values.')
-dimensions=[('ServiceName','Services'), ('RegionName','Regions'), ('BusinessUnit','Business units'), ('ResourceId','Resources')]
-def reset_drill():
-    for dimension,_ in dimensions:
-        st.session_state.pop('drill_'+dimension,None)
-st.button('Reset drill-down filters',on_click=reset_drill)
-columns=st.columns(2)
-for i,(dimension,label) in enumerate(dimensions):
+with st.expander('Resource drill-down & cost measure',expanded=False):
+    st.subheader('Resource drill-down')
+    st.caption('Filters apply to every chart and export on this page. Empty selection means all available values.')
+    dimensions=[('ServiceName','Services'), ('RegionName','Regions'), ('BusinessUnit','Business units'), ('ResourceId','Resources')]
+    def reset_drill():
+        for dimension,_ in dimensions:
+            st.session_state.pop('drill_'+dimension,None)
+    st.button('Reset drill-down filters',on_click=reset_drill)
+    columns=st.columns(2)
+    for i,(dimension,label) in enumerate(dimensions):
+        where,params,rev,currency=ctx
+        options=query(f'SELECT DISTINCT {dimension} FROM billing'+where+' ORDER BY 1',params,rev).iloc[:,0].tolist()
+        key='drill_'+dimension
+        if key in st.session_state:
+            st.session_state[key]=[x for x in st.session_state[key] if x in options]
+        selected=columns[i%2].multiselect(label,options,key=key,placeholder='All '+label.lower())
+        ctx=narrow(ctx,dimension,selected)
     where,params,rev,currency=ctx
-    options=query(f'SELECT DISTINCT {dimension} FROM billing'+where+' ORDER BY 1',params,rev).iloc[:,0].tolist()
-    key='drill_'+dimension
-    if key in st.session_state:
-        st.session_state[key]=[x for x in st.session_state[key] if x in options]
-    selected=columns[i%2].multiselect(label,options,key=key,placeholder='All '+label.lower())
-    ctx=narrow(ctx,dimension,selected)
-where,params,rev,currency=ctx
-measure=st.radio('Cost measure',['effective','billed'],horizontal=True)
+    measure=st.radio('Cost measure',['effective','billed'],horizontal=True)
 resources=query('SELECT ProviderName AS provider, ServiceName AS service, ResourceId AS resource, sum(BilledCost) AS billed, sum(EffectiveCost) AS effective, count(*) AS records FROM billing'+where+' GROUP BY 1,2,3',params,rev)
 if resources.empty:
     st.warning('No matching billing records. Adjust your filters.')
     st.stop()
 resources=resources.sort_values(measure,ascending=False)
 share=concentration(resources[measure])
-a,b,c=st.columns(3)
-a.metric('Net selected cost',compact(resources[measure].sum(),currency),help=money(resources[measure].sum(),currency))
-b.metric('Provider/service/resource groups',f'{len(resources):,}')
-c.metric('Top 5 positive cost share',f'{share:.1f}%' if share is not None else 'N/A')
+cover.cards([
+    ('Net Selected Cost',compact(resources[measure].sum(),currency),f'Net {measure} cost · includes credits'),
+    ('Billing Records',f'{int(resources.records.sum()):,}','Charge rows in current drill-down'),
+    ('Resource Cost Groups',f'{len(resources):,}','Provider / service / resource groups'),
+    ('Top 5 Cost Share',f'{share:.1f}%' if share is not None else 'N/A','Share of positive net resource-group cost'),
+])
+monthly=aggregate("date_trunc('month', ChargePeriodStart)",ctx).sort_values('category')
+providers=aggregate('ProviderName',ctx).sort_values(measure,ascending=False)
+cover.charts(
+    trend_chart(monthly.category,monthly[measure],currency,'Cloud Cost Trend'),
+    distribution_chart(providers.category,providers[measure],currency,'Spend by Cloud Provider'),
+    'Current drill-down scope and cost measure; month buckets may be partial. Credits remain included.')
+findings=cloud_insights(resources,measure,currency)
+cover.insights(findings)
+st.divider()
+st.header('Detailed resource analysis')
 st.caption('Concentration denominator is the sum of positive net resource-group costs; negative groups are excluded only from this percentage.')
 if share is not None:
     lead=resources.iloc[0]
@@ -72,9 +89,8 @@ if k.billed is not None and __import__('pandas').notna(k.billed):
     st.caption('Accounting bridge only; the difference is not necessarily realized savings.')
 
 # FinOpsFlow v0.4.8: business insights and reporting
-from common.business_insights import cloud_insights, render_insights
 insight_drills = {label: list(st.session_state.get("drill_"+dimension, [])) or "All"
                   for dimension,label in dimensions}
 render_insights("Cloud Cost Analysis", insight_params, rev, measure.title()+" cost",
     {"Drill-down filters": insight_drills, "Analysis": "Provider/service/resource groups"},
-    cloud_insights(resources, measure, currency))
+    findings)

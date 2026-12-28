@@ -17,3 +17,5 @@ data/processed/*.parquet
 reports/billing_audit/review_rows.csv
 # Local update installer (generated separately)
 FinOps050.py
+
+FinOps051.py

@@ -4,6 +4,10 @@ import plotly.express as px
 from common.sql_analytics import filters, query
 from common.presentation import chart, compact, money
 from common.unit_economics import daily_economics, summarize, totals, monthly_changes, export_table
+from common.dashboard_overview import DashboardOverview
+from common.business_insights import unit_insights, render_insights
+
+cover=DashboardOverview()
 
 st.warning("Simulated 2025 operational telemetry. These are scenario results, not measured customer economics.")
 where, params, rev, currency = filters()
@@ -22,7 +26,7 @@ all_providers = query("SELECT DISTINCT ProviderName FROM billing WHERE BillingCu
 full_provider_scope = set(params[3:]) == set(all_providers)
 revenue_enabled = currency == "USD" and full_provider_scope
 
-with st.expander("Simulation assumptions", expanded=True):
+with st.expander("Simulation assumptions", expanded=False):
     a,b,c = st.columns(3)
     multiplier = a.slider("Premium relative cost intensity", 1.0, 5.0, 2.0, .25,
                           help="1 = equal cost per user-day. 2 = premium user-days receive twice the allocation weight.")
@@ -52,34 +56,41 @@ def fmt(value, digits=4):
 
 comparison = monthly_changes(daily)
 deltas = comparison[2] if comparison else {}
-def unit_metric(col, title, key):
-    delta = deltas.get(key)
-    col.metric(title, fmt(s[key]), delta=None if delta is None else f"{delta:+.2f}% MoM",
-               delta_color="inverse", help="Main value uses all selected observed days. Delta compares the latest two consecutive fully observed calendar months within the selection.")
+def unit_note(key):
+    delta=deltas.get(key)
+    return f"{delta:+.2f}% MoM · modeled" if delta is not None and pd.notna(delta) else "No complete-month comparison"
 
-a,b,c = st.columns(3)
-unit_metric(a,"Cost / active user-day","cost_per_active_day")
-unit_metric(b,"Cost / premium user-day","cost_per_premium_day")
-unit_metric(c,"Cost / standard user-day","cost_per_standard_day")
-a,b,c = st.columns(3)
-unit_metric(a,"Cost / 1,000 API calls","cost_per_1000_calls")
-b.metric("Average daily active users", f"{s.active/days:,.0f}")
-c.metric("API requests", f"{int(s.api_calls):,}")
-st.caption(f"{int(s.active):,} active user-days · {int(s.premium):,} premium user-days · {days} observed billing days. User-days are not unique users.")
+cover.cards([
+    ("Cost / Active User-Day",fmt(s.cost_per_active_day),unit_note("cost_per_active_day")),
+    ("Cost / Premium User-Day",fmt(s.cost_per_premium_day),unit_note("cost_per_premium_day")),
+    ("Cost / Standard User-Day",fmt(s.cost_per_standard_day),unit_note("cost_per_standard_day")),
+    ("Cost / 1,000 API Calls",fmt(s.cost_per_1000_calls),unit_note("cost_per_1000_calls")),
+])
+series=summarize(daily,granularity)
+labels={"cost_per_active_day":"All active users","cost_per_premium_day":"Premium users",
+        "cost_per_standard_day":"Standard users"}
+trend=series.rename(columns=labels)
+cover.charts(
+    px.line(trend,x="period",y=list(labels.values()),markers=granularity!="Daily",
+        title=f"{granularity} unit cost trend",labels={"period":"Period starting","value":f"Cost / user-day ({currency})","variable":"User segment"},
+        color_discrete_sequence=["#38BDF8","#A78BFA","#34D399"]).update_layout(legend=dict(orientation="h",y=-.17)).update_xaxes(title=None),
+    px.area(series,x="period",y="cost_per_1000_calls",title=f"{granularity} API efficiency",
+        labels={"period":"Period starting","cost_per_1000_calls":f"Cost / 1,000 calls ({currency})"},
+        color_discrete_sequence=["#A78BFA"]).update_xaxes(title=None),
+    "Modeled operational telemetry, not measured customers. Period ratios use aggregate cost divided by aggregate modeled activity.")
+findings=unit_insights(s,comparison,currency,selected_days,full_provider_scope,revenue_enabled)
+cover.insights(findings)
+st.divider()
+st.header("Detailed unit economics")
+a,b,c=st.columns(3)
+a.metric("Average daily active users", f"{s.active/days:,.0f}")
+b.metric("API requests", f"{int(s.api_calls):,}")
+c.metric("Observed billing days", f"{days}/{selected_days}")
+st.caption(f"{int(s.active):,} active user-days · {int(s.premium):,} premium user-days. User-days are not unique users.")
 if comparison:
     st.caption(f"MoM reference: {comparison[1]:%b %Y} versus {comparison[0]:%b %Y}.")
 else:
     st.caption("MoM unavailable: select two consecutive complete observed months.")
-
-series = summarize(daily, granularity)
-labels = {"cost_per_active_day":"All active users", "cost_per_premium_day":"Premium users",
-          "cost_per_standard_day":"Standard users"}
-trend = series.rename(columns=labels)
-chart(px.line(trend, x="period", y=list(labels.values()), markers=granularity!="Daily",
-              title=f"{granularity} unit cost trend", labels={"period":"Period starting","value":f"Cost per user-day ({currency})","variable":"User segment"},
-              color_discrete_sequence=["#38BDF8","#A78BFA","#34D399"]))
-chart(px.line(series, x="period", y="cost_per_1000_calls", title=f"{granularity} API efficiency",
-              labels={"period":"Period starting","cost_per_1000_calls":f"Cost per 1,000 calls ({currency})"}), 300)
 st.caption("Each period uses total cost divided by total activity, not the average of daily ratios. Partial periods are included and marked in exports.")
 
 st.subheader("Cloud cost allocation")
@@ -119,11 +130,10 @@ a.download_button("Export selected-period summary",report.to_csv(index=False),"u
 b.download_button("Export daily detail",daily_report.to_csv(index=False),"unit_economics_daily.csv","text/csv")
 
 # FinOpsFlow v0.4.8: business insights and reporting
-from common.business_insights import unit_insights, render_insights
 render_insights("Unit Economics", params, rev, "Effective cost",
     {"Telemetry": "Simulated 2025 activity; not measured customers",
      "Observed days": days, "Selected calendar days": selected_days,
      "Full provider scope": full_provider_scope, "Premium intensity": multiplier,
      "Premium price per user-day USD": price if revenue_enabled else "Disabled",
      "Trend interval": granularity},
-    unit_insights(s, comparison, currency, selected_days, full_provider_scope, revenue_enabled))
+    findings)

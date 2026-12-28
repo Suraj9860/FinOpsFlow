@@ -3,8 +3,12 @@ import streamlit as st
 import plotly.express as px
 import plotly.graph_objects as go
 from common.sql_analytics import filters, query
-from common.presentation import chart, compact, money
+from common.presentation import chart, compact, money, COLORS, SERIES
 from common.cost_allocation import METHODS, allocate_months, recipients, summarize, display_amounts, export
+from common.dashboard_overview import DashboardOverview, distribution_chart
+from common.business_insights import allocation_insights, render_insights
+
+cover=DashboardOverview()
 
 from common.sql_analytics import provenance
 st.info(provenance()+". Allocations are modeled showback amounts, not actual departmental invoices.")
@@ -23,7 +27,7 @@ try:
 except ValueError as e:
     st.error(str(e))
     st.stop()
-with st.expander("Allocation policy", expanded=True):
+with st.expander("Allocation policy", expanded=False):
     method = st.radio("Distribution method", METHODS, horizontal=True)
     if method == "Direct cost weighted":
         st.caption("Each month's shared net cost is split in proportion to positive direct costs in that month. No positive direct costs: keep the shared pool unallocated.")
@@ -50,11 +54,26 @@ except (ValueError, ArithmeticError) as e:
     st.stop()
 summary = summarize(detail)
 totals = audit.sum(numeric_only=True)
-slots = st.columns(4)
-for col, label, key in zip(slots, ["Total cloud cost", "Shared cost pool", "Shared distributed", "Unassigned ownership"],
-                           ["source_cents", "shared_pool_cents", "shared_distributed_cents", "unassigned_cents"]):
-    value = int(totals[key])/100
-    col.metric(label, compact(value, currency), help=money(value, currency))
+cover.cards([
+    ("Total Cloud Cost",compact(int(totals.source_cents)/100,currency),basis_label+" · selected scope"),
+    ("Shared Cost Pool",compact(int(totals.shared_pool_cents)/100,currency),"Signed shared-service costs"),
+    ("Shared Distributed",compact(int(totals.shared_distributed_cents)/100,currency),"Modeled allocation · "+method),
+    ("Unassigned Ownership",compact(int(totals.unassigned_cents)/100,currency),"Signed net amount without a known owner"),
+])
+s=display_amounts(summary)
+s["owner"]=s["unit"].where(s.kind.eq("Business unit"),s.unit+" ["+s.kind+"]")
+monthly=display_amounts(detail)
+monthly["owner"]=monthly["unit"].where(monthly.kind.eq("Business unit"),monthly.unit+" ["+monthly.kind+"]")
+cover.charts(
+    px.bar(monthly,x="period",y="total",color="owner",barmode="relative",title="Monthly Allocated Cloud Cost",
+        labels={"period":"Billing month","total":f"Net cost ({currency})","owner":"Cost owner"},
+        color_discrete_map={owner:COLORS.get(owner,SERIES[i%len(SERIES)]) for i,owner in enumerate(s.owner)}).update_layout(legend=dict(orientation="h",y=-.17)).update_xaxes(title=None),
+    distribution_chart(s.owner,s.total,currency,"Cost by Business Unit","Allocated cost"),
+    "Modeled showback only. Includes direct, distributed, unassigned and retained shared costs.")
+findings=allocation_insights(summary,audit,currency,method)
+cover.insights(findings)
+st.divider()
+st.header("Detailed cost allocation")
 a,b,c = st.columns(3)
 a.metric("Named business units", len(units))
 b.metric("Retained shared cost", money(int(totals.retained_cents)/100, currency))
@@ -76,11 +95,6 @@ long = s.rename(columns=names).melt(id_vars=["owner"], value_vars=list(names.val
 chart(px.bar(long, x="owner", y="Cost", color="Component", barmode="relative",
              color_discrete_sequence=["#38BDF8","#A78BFA","#FBBF24","#F87171"],
              labels={"owner":"Cost owner","Cost":f"Net cost ({currency})"}), 390)
-monthly = display_amounts(detail)
-monthly["owner"] = monthly["unit"].where(monthly.kind.eq("Business unit"), monthly.unit+" ["+monthly.kind+"]")
-chart(px.bar(monthly, x="period", y="total", color="owner", barmode="relative",
-             title="Monthly allocated cloud cost", labels={"period":"Billing month","total":f"Net cost ({currency})","owner":"Cost owner"}), 365)
-
 st.subheader("Shared cost flow")
 # Separate credit flows; Plotly Sankey requires positive link magnitudes.
 flow_type = st.radio("Flow to display", ["Positive monthly allocations", "Monthly credit allocations"], horizontal=True)
@@ -118,8 +132,7 @@ from common.budget_monitoring import render_budget
 render_budget(where, params, rev, currency, basis)
 
 # FinOpsFlow v0.4.8: business insights and reporting
-from common.business_insights import allocation_insights, render_insights
 render_insights("Cost Allocation", params, rev, basis_label,
     {"Allocation method": method, "Custom weights": custom,
      "Analysis": "Showback results; separate budget monitoring controls and export"},
-    allocation_insights(summary, audit, currency, method))
+    findings)

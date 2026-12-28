@@ -5,21 +5,23 @@ import streamlit as st
 from common.sql_analytics import filters, query, aggregate
 from common.optimization import scenario, growth, recommendation, priority_band
 from common.presentation import compact, COLORS, chart
+from common.dashboard_overview import DashboardOverview, distribution_chart, empty_chart
+from common.business_insights import optimization_insights, render_insights
 from common.sql_analytics import provenance
 
 ctx = filters()
 where, params, rev, currency = ctx
 overview_tab, actions_tab=st.tabs(["Cost optimization & savings", "FinOps Action Center"])
 with overview_tab:
+    cover=DashboardOverview()
     money = lambda x: f'{currency} {x:,.2f}'
     summary = query(f"SELECT sum(EffectiveCost) AS net, sum(CASE WHEN EffectiveCost>0 THEN EffectiveCost ELSE 0 END) AS positive, sum(CASE WHEN ChargeCategory='Credit' THEN EffectiveCost ELSE 0 END) AS credits FROM billing {where}", params, rev).iloc[0]
     if pd.isna(summary.net):
         st.info('No billing records match these filters.'); st.stop()
     services = query(f'SELECT ProviderName AS provider, ServiceName AS service, sum(EffectiveCost) AS cost FROM billing {where} GROUP BY 1,2 ORDER BY cost DESC', params, rev)
     resources = query(f'SELECT ProviderName AS provider, ServiceName AS service, ResourceId AS resource, sum(EffectiveCost) AS cost FROM billing {where} GROUP BY 1,2,3 ORDER BY cost DESC', params, rev)
-    a,b,c = st.columns(3)
-    for col,label,value in [(a,'Net effective cost',summary.net),(b,'Positive charge cost',summary.positive),(c,'Net credit category cost',summary.credits)]:
-        col.metric(label,compact(value,currency),help=money(value))
+    st.divider()
+    st.header('Detailed optimization & planning')
 
     def show_table(data):
         config = {}
@@ -38,14 +40,16 @@ with overview_tab:
         positive['investigation_band'] = positive.share_pct.map(priority_band)
         st.caption('Investigation bands by positive net service cost share: High ≥10%, Medium ≥5%, Low <5%. Not a risk or savings score.')
         positive['label'] = positive.provider + ' / ' + positive.service
-        chart(px.bar(positive.head(10).sort_values('cost'), x='cost', y='label', color='provider', orientation='h', labels={'cost':f'Effective cost ({currency})','label':'Service'}, color_discrete_map=COLORS).update_yaxes(categoryorder='array',categoryarray=positive.head(10).sort_values('cost').label.tolist()))
+        chart(px.bar(positive.head(10).sort_values('cost'), x='cost', y='label', color='provider', orientation='h',
+            title='Top 10 service investigation priorities',labels={'cost':f'Effective cost ({currency})','label':'Service'},
+            color_discrete_map=COLORS).update_yaxes(categoryorder='array',categoryarray=positive.head(10).sort_values('cost').label.tolist()))
         top=positive.iloc[0]
         st.write(f"Highest priority by positive net service cost: **{top.label}** ({money(top.cost)}; {top.share_pct:.1f}% of positive net service costs).")
         show_table(positive.drop(columns='label'))
         st.download_button('Export investigation priorities', safe_csv(positive.drop(columns='label')), 'optimization_priorities.csv','text/csv')
     st.subheader('Provider comparison')
     providers=aggregate('ProviderName',ctx)
-    chart(px.bar(providers,x='category',y=['billed','effective'],barmode='group',labels={'category':'Provider','value':f'Cost ({currency})','variable':'Cost measure'}))
+    chart(px.bar(providers,x='category',y=['billed','effective'],barmode='group',title='Billed vs effective cost by provider',labels={'category':'Provider','value':f'Cost ({currency})','variable':'Cost measure'}))
     show_table(providers)
     st.subheader('Highest-cost resources')
     show_table(resources.head(20))
@@ -69,7 +73,6 @@ with overview_tab:
 
     # FinOpsFlow v0.4.8: business insights and reporting
     from decimal import Decimal
-    from common.business_insights import optimization_insights, render_insights
     insight_scope = {"Main analysis": "Selected-period positive net effective service costs"}
     insight_basis = "Effective cost (main)"
     if insight_scenario is not None:
@@ -85,8 +88,28 @@ with overview_tab:
         })
     else:
         insight_scope["Scenario"] = "Unavailable under current controls"
+    modeled=insight_scenario[3]["monthly_reduction_cents"]/100 if insight_scenario is not None else None
+    cover.cards([
+        ("Net Effective Cost",compact(summary.net,currency),"Signed net effective cost · all selected dates"),
+        ("Modeled Monthly Savings",compact(modeled,currency) if modeled is not None else "N/A",
+         f"{insight_scenario[0]:%b %Y} · {insight_scenario[1]} · hypothetical" if insight_scenario is not None else "Set a valid monthly scenario below"),
+        ("Positive Charge Cost",compact(summary.positive,currency),"Sum of positive effective charge rows"),
+        ("Net Credit Cost",compact(summary.credits,currency),"Effective costs in the Credit category"),
+    ])
+    if positive.empty:
+        primary=empty_chart("Top Optimization Priorities","No positive net service groups")
+    else:
+        top=positive.head(6).sort_values("cost")
+        primary=px.bar(top,x="cost",y="label",color="provider",orientation="h",
+            title="Top Positive-Net Service Costs",labels={"cost":f"Net effective cost ({currency})","label":""},
+            color_discrete_map=COLORS).update_layout(showlegend=False).update_yaxes(
+            categoryorder="array",categoryarray=top.label.tolist()).update_xaxes(title=None,tickprefix=currency+" ",tickformat="~s")
+    cover.charts(primary,distribution_chart(providers.category,providers.effective,currency,"Effective Spend by Provider"),
+        "Cost rankings indicate investigation priorities, not measured savings opportunities.")
+    findings=optimization_insights(services,insight_scenario,currency)
+    cover.insights(findings)
     render_insights("Cost Optimization", params, rev, insight_basis,
-        insight_scope, optimization_insights(services, insight_scenario, currency))
+        insight_scope, findings)
 
 with actions_tab:
     from common.action_center_view import render_action_center

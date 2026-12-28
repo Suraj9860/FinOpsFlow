@@ -1,6 +1,6 @@
 # FinOpsFlow — Cloud Cost Intelligence & Unit Economics Engine
 
-**Version 0.5.0** | Developed by Suraj Molawade
+**Version 0.5.1** | Developed by Suraj Molawade
 
 Interactive multi-cloud FinOps analytics built with Python, SQL, DuckDB, Streamlit and Plotly.
 
@@ -88,8 +88,8 @@ Generated warehouses, processed data, Python caches and temporary review reports
 are excluded from Git by the existing ignore rules. Keep the original CSV and
 application source files in the deployed branch.
 
-## Enterprise workspace (v0.5.0)
-Exactly six dashboards. The Action Center is a tab of Cost Optimization, not a separate sidebar page. Brand mark, daily rotating thought, dark/light CSS and Plotly themes, centralized dataset and billing controls, and executive summary are shared across the workspace. Native Streamlit controls and tables may retain their framework styling.
+## Enterprise workspace (v0.5.1)
+Exactly six dashboards. The Action Center is a tab of Cost Optimization, not a separate sidebar page. Brand mark, daily rotating thought, dark/light CSS and Plotly themes, centralized dataset and billing controls, and executive-style KPI cards, paired charts, business insights and recommendations are shared across all six pages. Detailed controls and analytical reports remain available below the overview. Native Streamlit controls and tables may retain their framework styling.
  
 ### Billing Data Hub
 Open Cloud Cost Analysis and expand Billing Data Hub. Select a CSV or Parquet file and map each required field. Normalized and FOCUS-inspired subset; provider-specific exports require manual mapping/preparation. No cloud API connection or full FOCUS compliance. Charges are grouped by charge start date (UTC for timezone-aware data), not prorated. Both billed and effective cost must be in cent precision. Limits: 25 MB, 300,000 rows; no currency conversion. Duplicates are reported and retained for review. Optional dimensions may be Unknown. Only activate after reviewing totals.
