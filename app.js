@@ -281,6 +281,78 @@ window.FinOps = (function () {
       }
     },
 
+    report: {
+      group: "Platform",
+      title: "Executive Report",
+      sub: () => "Client-facing one-pager — print or save as PDF",
+      render(v) {
+        const fin = window.FINOPS_DATA;
+        const deals = window.DEALS_DATA;
+        if (!fin) { v.innerHTML = `<div class="card stub">FinOps data not connected — run <code>python -I analyze.py</code></div>`; return; }
+        const t = fin.totals, o = fin.optimization;
+        const best = o.levers[0];
+        const units = fin.byBusinessUnit.slice(0, 5);
+        const maxUnit = units.length ? units[0].cost : 1;
+        const anoms = fin.anomalies;
+        v.innerHTML = `
+      <button class="btn print-btn" id="printBtn" style="align-self:flex-start;margin-bottom:4px">Print / Save as PDF</button>
+      <div class="report" id="reportBody">
+        <div class="rep-head">
+          <div>
+            <div class="rep-brand">FinOpsFlow</div>
+            <h1>Cloud Cost &amp; Optimization — Executive Summary</h1>
+            <div class="rep-meta">${fin.meta.period} · ${fin.meta.rows.toLocaleString()} charge lines · ${fin.meta.currency}${fin.meta.inrRate ? " · INR @ ₹" + fin.meta.inrRate + "/$" : ""}</div>
+          </div>
+          <div class="rep-stamp">CONFIDENTIAL</div>
+        </div>
+
+        <div class="rep-kpis">
+          <div><div class="label">Billed</div><div class="val">${FinOps.money(t.billed)}</div></div>
+          <div><div class="label">Realized discount</div><div class="val">${FinOps.money(t.realizedDiscount)}</div><div class="delta">${t.discountPct}% of bill</div></div>
+          <div class="hi-box"><div class="label">Optimization potential</div><div class="val">${FinOps.money(o.totalPotential)}</div><div class="delta good">${o.pctOfBilled}% of spend recoverable</div></div>
+          <div><div class="label">Monthly growth</div><div class="val">▲ ${t.momGrowth}%</div><div class="delta">Jan → Dec</div></div>
+        </div>
+
+        <h3>What the data shows</h3>
+        <ul class="rep-list">
+          <li><b>${best.class} is the biggest lever.</b> ${FinOps.money(best.baseSpend)} base spend; at ${(best.rate*100)}% assumed savings that recovers ${FinOps.money(best.estimatedSavings)} per year.</li>
+          <li><b>Multi-cloud, near-equal mix.</b> ${fin.byProvider.map(p => `${p.name} ${p.share}%`).join(" · ")} — committed-use programs must run per provider.</li>
+          <li><b>Growth is structural, not a spike.</b> ${anoms.length ? anoms.map(a => a.month).join(", ") + " flag above 1σ." : "No single-month anomaly above 1σ — a steady " + t.momGrowth + "% climb year-over-year."}</li>
+        </ul>
+
+        <h3>Optimization plan (priority order)</h3>
+        <table class="rep-table">
+          <thead><tr><th>Lever</th><th class="num">Base spend</th><th class="num">Rate</th><th class="num">Annual savings</th></tr></thead>
+          <tbody>
+            ${o.levers.map(l => `<tr><td>${l.lever} <span class="tag ${l.class}">${l.class}</span></td>
+              <td class="num">${FinOps.money(l.baseSpend)}</td>
+              <td class="num">${(l.rate*100)}%</td>
+              <td class="num good">−${FinOps.money(l.estimatedSavings)}</td></tr>`).join("")}
+          </tbody>
+        </table>
+
+        <h3>Cost by business unit</h3>
+        <div class="rep-bars">
+          ${units.map(u => `
+            <div class="bar-row">
+              <div class="head"><span>${u.name}</span><span class="pct">${FinOps.money(u.cost)} · ${u.share}%</span></div>
+              <div class="track"><div class="fill d" style="width:${(u.cost / maxUnit) * 100}%"></div></div>
+            </div>`).join("")}
+        </div>
+
+        <div class="rep-reco">
+          <b>Recommended next 90 days:</b>
+          1) Launch ${best.class} reserved-capacity program (${FinOps.money(best.estimatedSavings)}/yr).
+          2) Extend reserved coverage to the database tier, which currently captures 0% discount.
+          3) Revisit the ${anoms.length ? "flagged months (" + anoms.map(a => a.month).join(", ") + ")" : "H2 capacity decisions"} that drove the year's growth.
+        </div>
+
+        <div class="rep-foot">Rates are planning assumptions (compute 30%, database 18%, storage 20%, data 15%, network 12%). Generated from ${fin.meta.source || "billing export"} — validate against provider reserved pricing before committing.</div>
+      </div>`;
+        document.getElementById("printBtn").addEventListener("click", () => window.print());
+      }
+    },
+
     economics: {
       group: "Platform",
       title: "Unit Economics",
@@ -394,6 +466,7 @@ window.FinOps = (function () {
     };
     addGroup("Platform", [
       ["home", "Home · Snapshot"],
+      ["report", "Executive Report"],
       ["economics", "Unit Economics (join)"],
     ]);
     for (const id in modules) {
