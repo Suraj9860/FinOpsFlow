@@ -38,6 +38,7 @@ def quote_for(day):
 def apply_theme():
     p = palette()
     css = ":root{" + ";".join(f"--fo-{key}:{val}" for key,val in p.items()) + "}"
+    css += ":root{--fo-rise:#fda4af;--fo-fall:#5eead4;--fo-neutral:#70c8ff;}" if p is DARK else ":root{--fo-rise:#ac2139;--fo-fall:#087b64;--fo-neutral:#075b99;}"
     st.markdown("<style>"+css+"""
     [data-testid="stAppViewContainer"], [data-testid="stApp"] {
       background:radial-gradient(ellipse at 72% -10%, #3657a51b 0%, transparent 44%),var(--fo-bg);
@@ -100,6 +101,9 @@ def apply_theme():
     }
     [data-testid="stExpander"] details {background:var(--fo-surface);color:var(--fo-text);}
     [data-testid="stExpander"] summary p{color:var(--fo-text);}
+    [data-testid="stPopoverBody"] {min-width:min(350px,calc(100vw - 32px));max-width:calc(100vw - 32px);
+      background:var(--fo-surface)!important;color:var(--fo-text);border-color:var(--fo-border);}
+    [data-testid="stPopoverButton"] {border-radius:10px;border-color:var(--fo-border);background:var(--fo-panel);color:var(--fo-text);}
     [data-testid="stButton"] button,[data-testid="stDownloadButton"] button,
     [data-testid="stFormSubmitButton"] button {
       border-radius:9px;border-color:var(--fo-border);color:var(--fo-text);
@@ -120,23 +124,20 @@ def apply_theme():
     
     [data-testid="stRadio"] label,[data-testid="stCheckbox"] label {color:var(--fo-text);}
     [data-testid="stFileUploaderDropzone"] {background:var(--fo-surface);border:1px dashed var(--fo-border);}
-    .fo-brand{text-align:center;padding:0 0 12px;border-bottom:1px solid var(--fo-border);}
+    .fo-brand{text-align:center;padding:0 0 12px;margin-bottom:4px;}
     .st-key-dashboard_cover_charts{padding-top:1rem;}
     .st-key-dashboard_cover_insights{padding-bottom:1rem;}
     .fo-logo{width:115px;display:block;margin:0 auto 3px;}
     .fo-wordmark{font-size:2rem;letter-spacing:-.065em;font-weight:800;line-height:1.2;color:var(--fo-text);}
     .fo-wordmark span{color:#179cf5;}
     .fo-sub{color:var(--fo-muted);font-size:.77rem;margin-top:3px;}
-    .fo-nav-label{font-size:.72rem;font-weight:650;color:var(--fo-muted);letter-spacing:.095em;margin:10px 0 10px;}
     .fo-thought{border:1px solid #7f70d8;border-radius:15px;padding:14px 10px;margin:8px 0;background:radial-gradient(ellipse at 100% 100%,#803ce84d,transparent 70%),var(--fo-surface);text-align:center;}
     .fo-thought strong{color:#dfa018;font-size:.85rem;}
     .fo-thought em{display:block;color:var(--fo-text);font-size:.92rem;margin:9px 0 10px;}
     .fo-thought small{font-size:.72rem;color:var(--fo-muted);border-top:1px solid var(--fo-border);padding-top:7px;display:block;}
     .fo-footer{border-top:1px solid var(--fo-border);padding:10px 0;color:var(--fo-muted);font-size:.72rem;text-align:center;}
     .fo-footer b{color:#1cb1f4;}
-    .fo-status{display:flex;justify-content:space-between;gap:6px;margin:0 0 12px;}
-    .fo-status span:first-child:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#10d89a;margin-right:5px;}
-    .fo-kpi {min-height:138px;border:1px solid var(--fo-border);border-radius:15px;
+    .fo-kpi {min-height:164px;border:1px solid var(--fo-border);border-radius:15px;
       padding:14px 15px 12px;box-shadow:0 8px 20px var(--fo-shadow);
       background:radial-gradient(ellipse at 0 100%,var(--accent-soft),transparent 88%),linear-gradient(145deg,var(--fo-panel),var(--fo-surface));}
     .fo-kpi.blue{--accent:#179cff;--accent-soft:#079bff43;border-color:#2873c0;}
@@ -150,6 +151,10 @@ def apply_theme():
     .fo-kpi-label{overflow-wrap:anywhere;font-size:.9rem;color:var(--fo-muted);line-height:1.25;}
     .fo-kpi-value{font-size:clamp(1.15rem,2.0vw,2.2rem);font-weight:750;color:var(--fo-text);letter-spacing:-.045em;line-height:1.3;overflow-wrap:anywhere;}
     .fo-kpi-note{font-size:.8rem;color:var(--fo-text);line-height:1.25;margin-top:6px;}
+    .fo-kpi-delta{display:block;margin-top:7px;font-size:.76rem;font-weight:650;line-height:1.25;color:var(--fo-muted);}
+    .fo-kpi-delta.up-cost{color:var(--fo-rise);} .fo-kpi-delta.down-cost{color:var(--fo-fall);}
+    .fo-kpi-delta.neutral{color:var(--fo-neutral);}
+    .fo-kpi-delta.muted{font-weight:500;}
     .fo-panel-title{font-weight:700;color:var(--fo-text);font-size:1rem;margin:0 0 9px;}
     .fo-insight{display:flex;gap:11px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--fo-border);color:var(--fo-text);font-size:.86rem;line-height:1.42;}
     .fo-insight b{display:block;margin:0 0 3px;color:var(--fo-text);}
@@ -157,18 +162,18 @@ def apply_theme():
     .fo-panel{border:1px solid var(--fo-border);padding:15px;border-radius:15px;background:linear-gradient(140deg,#4568b422,var(--fo-surface));height:100%;}
     .fo-rec{border-radius:9px;background:var(--fo-panel);padding:9px 12px;margin:7px 0;font-size:.8rem;color:var(--fo-text);}
     .fo-rec-tag{color:#168bc7;font-weight:650;font-size:.7rem;display:block;margin-bottom:3px;}
-    @media(max-width:950px){.block-container{padding:3rem 1rem;}.fo-kpi{height:auto;min-height:129px;}.fo-kpi-top{gap:7px;}.fo-kpi-icon{width:34px;height:34px;flex-basis:34px;}}
+    @media(max-width:950px){.block-container{padding:3rem 1rem;}.fo-kpi{height:auto;min-height:155px;}.fo-kpi-top{gap:7px;}.fo-kpi-icon{width:34px;height:34px;flex-basis:34px;}}
     @media(prefers-reduced-motion:reduce){*{transition:none!important;}}
     </style>""", unsafe_allow_html=True)
 
 def brand_header():
     img = base64.b64encode(LOGO.read_bytes()).decode('ascii')
-    st.sidebar.markdown(f'<div class="fo-brand"><img class="fo-logo" src="data:image/svg+xml;base64,{img}" alt="FinOpsFlow cloud and growth logo"><div class="fo-wordmark">FinOps<span>Flow</span></div><div class="fo-sub">Cloud Financial Intelligence</div></div><div class="fo-nav-label">ANALYTICS WORKSPACE</div>', unsafe_allow_html=True)
+    st.sidebar.markdown(f'<div class="fo-brand"><img class="fo-logo" src="data:image/svg+xml;base64,{img}" alt="FinOpsFlow cloud and growth logo"><div class="fo-wordmark">FinOps<span>Flow</span></div><div class="fo-sub">Cloud Financial Intelligence</div></div>', unsafe_allow_html=True)
 
 def sidebar_footer():
     st.sidebar.markdown(f'<div class="fo-thought"><strong>✦ Thought of the Day</strong><em>“{escape(quote_for(date.today()))}”</em><small>The FinOps Mindset</small></div>', unsafe_allow_html=True)
     st.sidebar.radio("Appearance", ["Dark","Light"], key="appearance050", horizontal=True)
-    st.sidebar.markdown('<div class="fo-footer"><div class="fo-status"><span>Analytics Workspace</span><span>v0.5.1</span></div>Designed &amp; Developed by<br><b>Suraj Molawade</b><br><br>FinOpsFlow © 2026</div>', unsafe_allow_html=True)
+    st.sidebar.markdown('<div class="fo-footer">Designed &amp; Developed by<br><b>Suraj Molawade</b><br><br>FinOpsFlow © 2026</div>', unsafe_allow_html=True)
 
 def page_header(title, subtitle):
     st.title(title)
@@ -180,9 +185,13 @@ ICONS={
     "purple":'<circle cx="11" cy="13" r="9"/><circle cx="11" cy="13" r="5"/><path d="m11 13 10-10m-5 1 5-1-1 5"/>',
     "amber":'<path d="m12 3 10 18H2Z"/><path d="M12 9v5m0 3h.01"/>',
 }
-def kpi(col, title, value, note, tone, glyph):
+def kpi(col, title, value, note, tone, glyph, comparison=None):
     icon='<svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+ICONS[tone]+'</svg>'
-    col.markdown(f'<div class="fo-kpi {tone}"><div class="fo-kpi-top"><div class="fo-kpi-icon" aria-hidden="true">{icon}</div><div><div class="fo-kpi-label">{escape(str(title))}</div><div class="fo-kpi-value">{escape(str(value))}</div></div></div><div class="fo-kpi-note">{escape(str(note))}</div></div>',unsafe_allow_html=True)
+    comparison_html=""
+    if comparison is not None:
+        kind=comparison.tone if comparison.tone in ("up-cost","down-cost","neutral","muted") else "muted"
+        comparison_html=f'<span class="fo-kpi-delta {kind}" title="{escape(comparison.detail,quote=True)}">{escape(comparison.text)}</span>'
+    col.markdown(f'<div class="fo-kpi {tone}"><div class="fo-kpi-top"><div class="fo-kpi-icon" aria-hidden="true">{icon}</div><div><div class="fo-kpi-label">{escape(str(title))}</div><div class="fo-kpi-value">{escape(str(value))}</div></div></div><div class="fo-kpi-note">{escape(str(note))}</div>{comparison_html}</div>',unsafe_allow_html=True)
 
 def insight_panels(left, right, findings):
     insights=''.join(f'<div class="fo-insight"><span class="fo-insight-icon" aria-hidden="true">{icon}</span><div><b>{escape(r["finding"])}</b>{escape(r["business_insight"])}</div></div>' for icon,r in zip(("↗","◈","◎"),findings[:3]))

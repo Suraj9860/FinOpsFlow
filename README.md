@@ -1,6 +1,6 @@
 # FinOpsFlow — Cloud Cost Intelligence & Unit Economics Engine
 
-**Version 0.5.1** | Developed by Suraj Molawade
+**Version 0.5.2** | Developed by Suraj Molawade
 
 Interactive multi-cloud FinOps analytics built with Python, SQL, DuckDB, Streamlit and Plotly.
 
@@ -16,6 +16,28 @@ Interactive multi-cloud FinOps analytics built with Python, SQL, DuckDB, Streaml
 | Cost Allocation | Direct and shared-cost showback, allocation policies, reconciliation and user-defined budget monitoring |
 | Anomaly Detection | Time-aware robust statistical screening, optional Isolation Forest, investigation and report exports |
 | Cost Optimization | Cost-priority investigations, multi-service savings scenarios, annualized reductions, one-time cost, payback and integrated FinOps Action Center |
+
+## Smart billing filters & period comparisons
+
+Choose all data, trailing 7/30/90 billing days, the latest observed month,
+quarter or year, or a custom date range. Presets are anchored to the latest
+observed billing date within the selected dataset, currency and providers, not
+the present calendar date. The same billing scope follows every dashboard.
+The filter popover keeps the dashboard layout in place; short spend selections
+use daily chart buckets and Auto unit-economics trends adapt to the range.
+Reset billing filters restores all providers, the default currency and full
+available date range; it also clears resource drill-downs without deleting
+the active dataset, appearance settings or saved actions.
+
+Applicable KPI cards compare the selected window against the immediately
+preceding equal-length calendar-day window using the same currency, providers,
+cost basis, drill-down and relevant model settings. A percentage is displayed
+only when both periods have daily observations for the scoped providers and
+the prior value is positive and finite. Anomaly screening additionally needs
+each day evaluated under the same policy. This coverage rule cannot verify
+that a source export contains every intended charge. Directional labels show
+change, not a verified savings outcome. Modeled scenarios and other incompatible
+or nonpositive-baseline metrics are not given misleading percentages.
 
 ## Business insights and reporting
 

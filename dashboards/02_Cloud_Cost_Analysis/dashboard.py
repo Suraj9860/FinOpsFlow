@@ -1,5 +1,6 @@
 from common.export_safety import safe_csv
 import streamlit as st
+import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 from common.presentation import COLORS
@@ -8,6 +9,7 @@ from common.presentation import chart, money, compact
 from common.drilldown import narrow, concentration
 from common.dashboard_overview import DashboardOverview, trend_chart, distribution_chart
 from common.business_insights import cloud_insights, render_insights
+from common.smart_comparison import prior_period
 
 cover=DashboardOverview()
 
@@ -36,24 +38,37 @@ with st.expander('Resource drill-down & cost measure',expanded=False):
         ctx=narrow(ctx,dimension,selected)
     where,params,rev,currency=ctx
     measure=st.radio('Cost measure',['effective','billed'],horizontal=True)
-resources=query('SELECT ProviderName AS provider, ServiceName AS service, ResourceId AS resource, sum(BilledCost) AS billed, sum(EffectiveCost) AS effective, count(*) AS records FROM billing'+where+' GROUP BY 1,2,3',params,rev)
+resource_sql='SELECT ProviderName AS provider, ServiceName AS service, ResourceId AS resource, sum(BilledCost) AS billed, sum(EffectiveCost) AS effective, count(*) AS records FROM billing'+where+' GROUP BY 1,2,3'
+resources=query(resource_sql,params,rev)
 if resources.empty:
     st.warning('No matching billing records. Adjust your filters.')
     st.stop()
 resources=resources.sort_values(measure,ascending=False)
 share=concentration(resources[measure])
+prior=prior_period(ctx,query,providers=insight_params[3:])
+previous=query(resource_sql,prior.params,rev) if prior.covered else None
 cover.cards([
     ('Net Selected Cost',compact(resources[measure].sum(),currency),f'Net {measure} cost · includes credits'),
     ('Billing Records',f'{int(resources.records.sum()):,}','Charge rows in current drill-down'),
     ('Resource Cost Groups',f'{len(resources):,}','Provider / service / resource groups'),
     ('Top 5 Cost Share',f'{share:.1f}%' if share is not None else 'N/A','Share of positive net resource-group cost'),
+], comparisons=[
+    prior.indicator(resources[measure].sum(),previous[measure].sum() if previous is not None else None,True),
+    prior.indicator(resources.records.sum(),previous.records.sum() if previous is not None else None),
+    prior.indicator(len(resources),len(previous) if previous is not None else None),
+    None,
 ])
-monthly=aggregate("date_trunc('month', ChargePeriodStart)",ctx).sort_values('category')
+daily_trend=(params[2]-params[1]).days+1<=62
+trend_dimension='ChargePeriodStart' if daily_trend else "date_trunc('month', ChargePeriodStart)"
+monthly=aggregate(trend_dimension,ctx).sort_values('category')
+if daily_trend:
+    monthly=(monthly.set_index('category').reindex(pd.date_range(params[1],params[2],freq='D'))
+             .rename_axis('category').reset_index())
 providers=aggregate('ProviderName',ctx).sort_values(measure,ascending=False)
 cover.charts(
-    trend_chart(monthly.category,monthly[measure],currency,'Cloud Cost Trend'),
+    trend_chart(monthly.category,monthly[measure],currency,'Cloud Cost Trend'+(' · daily' if daily_trend else ''),daily=daily_trend),
     distribution_chart(providers.category,providers[measure],currency,'Spend by Cloud Provider'),
-    'Current drill-down scope and cost measure; month buckets may be partial. Credits remain included.')
+    'Current drill-down scope and cost measure; credits remain included.'+(' Missing billing dates are not zero.' if daily_trend else ' Month buckets may be partial.'))
 findings=cloud_insights(resources,measure,currency)
 cover.insights(findings)
 st.divider()

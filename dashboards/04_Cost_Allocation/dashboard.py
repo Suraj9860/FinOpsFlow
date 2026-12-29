@@ -4,9 +4,10 @@ import plotly.express as px
 import plotly.graph_objects as go
 from common.sql_analytics import filters, query
 from common.presentation import chart, compact, money, COLORS, SERIES
-from common.cost_allocation import METHODS, allocate_months, recipients, summarize, display_amounts, export
+from common.cost_allocation import METHODS, allocate_months, recipients, summarize, display_amounts, export, classify
 from common.dashboard_overview import DashboardOverview, distribution_chart
 from common.business_insights import allocation_insights, render_insights
+from common.smart_comparison import prior_period
 
 cover=DashboardOverview()
 
@@ -16,9 +17,9 @@ where, params, rev, currency = filters()
 basis_label = st.radio("Cost basis", ["Effective cost", "Billed cost"], horizontal=True)
 basis = {"Effective cost": "EffectiveCost", "Billed cost": "BilledCost"}[basis_label]
 # The warehouse stores costs at two decimal places. Cast exact SQL totals to integer cents.
-billing = query(f"SELECT date_trunc('month', ChargePeriodStart) AS period, BusinessUnit AS unit, "
-                f"CAST(sum({basis}) * 100 AS BIGINT) AS cost_cents FROM billing"
-                + where + " GROUP BY 1,2 ORDER BY 1,2", params, rev)
+billing_sql=(f"SELECT date_trunc('month', ChargePeriodStart) AS period, BusinessUnit AS unit, "
+             f"CAST(sum({basis}) * 100 AS BIGINT) AS cost_cents FROM billing"+where+" GROUP BY 1,2 ORDER BY 1,2")
+billing=query(billing_sql,params,rev)
 if billing.empty:
     st.warning("No records match the filters.")
     st.stop()
@@ -54,11 +55,28 @@ except (ValueError, ArithmeticError) as e:
     st.stop()
 summary = summarize(detail)
 totals = audit.sum(numeric_only=True)
+prior=prior_period((where,params,rev,currency),query)
+prior_source=prior_pool=prior_distributed=None
+distribution_reason=None
+if prior.covered:
+    prev_billing=query(billing_sql,prior.params,rev)
+    prior_source=int(prev_billing.cost_cents.sum())
+    prior_pool=int(prev_billing.loc[prev_billing.unit.map(lambda u:classify(u)[0]).eq("Shared pool"),"cost_cents"].sum())
+    if method=="Custom weights" and set(recipients(prev_billing))!=set(custom):
+        distribution_reason="The prior recipient set differs; current custom weights are not comparable"
+    else:
+        _,prev_audit=allocate_months(prev_billing,method,custom)
+        prior_distributed=int(prev_audit.shared_distributed_cents.sum())
 cover.cards([
     ("Total Cloud Cost",compact(int(totals.source_cents)/100,currency),basis_label+" · selected scope"),
     ("Shared Cost Pool",compact(int(totals.shared_pool_cents)/100,currency),"Signed shared-service costs"),
     ("Shared Distributed",compact(int(totals.shared_distributed_cents)/100,currency),"Modeled allocation · "+method),
     ("Unassigned Ownership",compact(int(totals.unassigned_cents)/100,currency),"Signed net amount without a known owner"),
+],comparisons=[
+    prior.indicator(totals.source_cents,prior_source,True),
+    prior.indicator(totals.shared_pool_cents,prior_pool,True),
+    prior.indicator(totals.shared_distributed_cents,prior_distributed,reason=distribution_reason),
+    None,
 ])
 s=display_amounts(summary)
 s["owner"]=s["unit"].where(s.kind.eq("Business unit"),s.unit+" ["+s.kind+"]")

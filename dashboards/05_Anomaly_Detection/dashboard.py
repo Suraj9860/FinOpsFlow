@@ -8,6 +8,7 @@ from common.presentation import chart, compact, money
 from common.anomaly_detection import HISTORY_DAYS, METHODS, detect, report, isolation_forest_status, MLUnavailableError
 from common.dashboard_overview import DashboardOverview, flagged_distribution
 from common.business_insights import anomaly_insights, render_insights
+from common.smart_comparison import prior_period
 
 cover=DashboardOverview()
 
@@ -86,11 +87,41 @@ calendar_days = (end-start).days+1
 ml_available = int(d.ml_score.notna().sum())
 increase = flagged.loc[flagged.delta.gt(0),"delta"].sum()
 decrease = abs(float(flagged.loc[flagged.delta.lt(0),"delta"].sum()))
+# A provider-specific scope must require coverage only for that provider.
+comparison_providers=params[3:] if level=="All selected providers" else (scope_params[0],)
+prior=prior_period((where+extra,(*params,*scope_params),rev,currency),query,providers=comparison_providers)
+previous_flags=previous_increase=previous_decrease=None
+comparison_reason=None
+if prior.covered:
+    if eligible!=calendar_days:
+        comparison_reason="Not every selected calendar day could be evaluated with this policy"
+    else:
+        pstart,pend=prior.params[1:3]
+        prior_history=(prior.params[0],(pd.Timestamp(pstart)-pd.Timedelta(days=HISTORY_DAYS)).date(),pend,*prior.params[3:])
+        prev_daily=query(f"SELECT ChargePeriodStart AS day, sum({basis}) AS cost FROM billing"+where+extra+
+                         " GROUP BY 1 ORDER BY 1",prior_history,rev)
+        try:
+            prev_scored=screen(prev_daily,method,threshold,contamination,direction,minimum)
+            prev_sel=prev_scored.loc[prev_scored.day.between(pd.Timestamp(pstart),pd.Timestamp(pend))]
+            if len(prev_sel)==calendar_days and int(prev_sel.evaluated.sum())==calendar_days:
+                pf=prev_sel.loc[prev_sel.flag]
+                previous_flags=len(pf)
+                previous_increase=pf.loc[pf.delta.gt(0),"delta"].sum()
+                previous_decrease=abs(float(pf.loc[pf.delta.lt(0),"delta"].sum()))
+            else:
+                comparison_reason="Not every prior calendar day could be evaluated with this policy"
+        except (MLUnavailableError,ValueError,ArithmeticError):
+            comparison_reason="Prior-period screening with the selected policy is unavailable"
 cover.cards([
     ("Flagged Days",f"{len(flagged):,}","Days meeting the selected policy"),
     ("Days Evaluated",f"{eligible}/{observed}","Evaluated / observed billing days"),
     ("Upward Difference",compact(increase,currency),"Flagged differences vs modeled baseline"),
     ("Downward Difference",compact(decrease,currency),"Magnitude of downward differences"),
+],comparisons=[
+    prior.indicator(len(flagged),previous_flags,reason=comparison_reason),
+    None,
+    prior.indicator(increase,previous_increase,reason=comparison_reason),
+    prior.indicator(decrease,previous_decrease,reason=comparison_reason),
 ])
 st.caption(f"{scope_label} · {basis_label} · {observed} observed of {calendar_days} selected calendar days. "
            "Differences versus modeled baseline are not recoverable losses or savings.")

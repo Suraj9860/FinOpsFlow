@@ -1,6 +1,7 @@
 from pathlib import Path
 import duckdb
 import streamlit as st
+from common.smart_periods import PRESETS, resolve_dates, reset_state, period_label, previous_dates
 
 DB = Path(__file__).resolve().parents[1] / 'database/finopsflow.duckdb'
 
@@ -50,21 +51,66 @@ def init_filters(container):
     selected=selected_import()
     rev=selected['revision'] if selected else DB.stat().st_mtime_ns
     tag=str(rev)
-    bounds=query('SELECT min(ChargePeriodStart) AS lo, max(ChargePeriodStart) AS hi FROM billing',revision=rev).iloc[0]
     currencies=query('SELECT DISTINCT BillingCurrency FROM billing ORDER BY 1',revision=rev).iloc[:,0].tolist()
+    st.session_state['scope050']=None
     if not currencies:
-        st.session_state['scope050']=None;return
-    with container.expander('Billing filters',expanded=False):
-        currency=st.selectbox('Currency',currencies,key='currency050_'+tag)
+        return
+    currency_key='currency050_'+tag
+    with container.popover('Billing filters',width='stretch'):
+        currency=st.selectbox('Currency',currencies,key=currency_key)
         providers=query('SELECT DISTINCT ProviderName FROM billing WHERE BillingCurrency=? ORDER BY 1',(currency,),rev).iloc[:,0].tolist()
-        chosen=st.multiselect('Providers',providers,default=providers,key='providers050_'+tag+currency)
+        provider_key='providers050_'+tag+currency
+        if provider_key in st.session_state:
+            old=st.session_state[provider_key]
+            valid=[p for p in old if p in providers]
+            if old!=valid:
+                st.session_state[provider_key]=valid
+        chosen=st.multiselect('Providers',providers,default=providers,key=provider_key)
+        def reset_button():
+            st.button('Reset billing filters',key='reset052_'+tag,
+                      on_click=reset_state,args=(st.session_state,tag,tuple(currencies),currencies[0]),
+                      help='Reset currency, providers, dates and resource drill-downs; keep dataset and analytical assumptions.')
+        if not chosen:
+            st.caption('Choose at least one provider.')
+            reset_button()
+            return
+        placeholders=','.join('?' for _ in chosen)
+        bounds=query('SELECT min(ChargePeriodStart) AS lo, max(ChargePeriodStart) AS hi FROM billing '
+                     'WHERE BillingCurrency=? AND ProviderName IN ('+placeholders+')',
+                     (currency,*chosen),rev).iloc[0]
         lo,hi=bounds.lo.date(),bounds.hi.date()
-        dates=st.date_input('Billing period',(lo,hi),min_value=lo,max_value=hi,key='dates050_'+tag)
-    if len(dates)!=2 or not chosen:
-        st.session_state['scope050']=None;return
-    where=' WHERE BillingCurrency=? AND ChargePeriodStart BETWEEN ? AND ? AND ProviderName IN ('+','.join('?' for _ in chosen)+')'
+        # Keyed independently by dataset revision and currency; all pages share them.
+        date_key='dates052_'+tag+'_'+currency
+        preset_key='preset052_'+tag+'_'+currency
+        active=st.session_state.get(preset_key,PRESETS[0])
+        if active not in PRESETS:
+            active=PRESETS[0]
+            st.session_state[preset_key]=active
+        old_dates=tuple(st.session_state.get(date_key,(lo,hi)) or ())
+        adjusted=resolve_dates(active,old_dates,lo,hi)
+        if date_key in st.session_state and old_dates!=adjusted:
+            st.session_state[date_key]=adjusted
+
+        def apply_preset():
+            active=st.session_state[preset_key]
+            if active!='Custom dates':
+                st.session_state[date_key]=resolve_dates(active,(),lo,hi)
+
+        def manual_dates():
+            st.session_state[preset_key]='Custom dates'
+
+        st.selectbox('Date preset',PRESETS,key=preset_key,on_change=apply_preset)
+        dates=st.date_input('Billing period',value=adjusted,min_value=lo,max_value=hi,
+                            key=date_key,on_change=manual_dates)
+        st.caption(f'Presets end at latest observed billing day: {hi:%d %b %Y}.')
+        if isinstance(dates,(tuple,list)) and len(dates)==2 and dates[0]<=dates[1]:
+            st.caption('Prior comparison: '+period_label(*previous_dates(*dates)))
+        reset_button()
+    if not isinstance(dates,(tuple,list)) or len(dates)!=2 or dates[0]>dates[1]:
+        return
+    where=' WHERE BillingCurrency=? AND ChargePeriodStart BETWEEN ? AND ? AND ProviderName IN ('+placeholders+')'
     st.session_state['scope050']=(where,(currency,*dates,*chosen),rev,currency)
-    container.caption(f'{dates[0]:%d %b %Y} – {dates[1]:%d %b %Y} · {currency}')
+    container.caption(period_label(*dates)+' · '+currency)
 
 def filters():
     ctx=st.session_state.get('scope050')

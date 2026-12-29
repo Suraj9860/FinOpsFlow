@@ -6,6 +6,7 @@ from common.presentation import chart, compact, money
 from common.unit_economics import daily_economics, summarize, totals, monthly_changes, export_table
 from common.dashboard_overview import DashboardOverview
 from common.business_insights import unit_insights, render_insights
+from common.smart_comparison import prior_period
 
 cover=DashboardOverview()
 
@@ -15,8 +16,8 @@ from common.sql_analytics import selected_import
 if selected_import() is not None:
     st.info("Unit economics requires measured operational telemetry. The existing simulated 2025 customer model is available with the Demo dataset only. Switch to Demo in the sidebar.")
     st.stop()
-billing = query("SELECT ChargePeriodStart AS day, sum(EffectiveCost) AS cost FROM billing"+where+
-                " GROUP BY 1 ORDER BY 1", params, rev)
+billing_sql="SELECT ChargePeriodStart AS day, sum(EffectiveCost) AS cost FROM billing"+where+" GROUP BY 1 ORDER BY 1"
+billing = query(billing_sql, params, rev)
 if billing.empty:
     st.info("No billing observations match the filters.")
     st.stop()
@@ -30,7 +31,9 @@ with st.expander("Simulation assumptions", expanded=False):
     a,b,c = st.columns(3)
     multiplier = a.slider("Premium relative cost intensity", 1.0, 5.0, 2.0, .25,
                           help="1 = equal cost per user-day. 2 = premium user-days receive twice the allocation weight.")
-    granularity = b.selectbox("Trend interval", ["Daily","Weekly","Monthly"], index=2)
+    interval = b.selectbox("Trend interval", ["Auto","Daily","Weekly","Monthly"], index=0,
+                           help="Auto uses daily trends for up to 62 days, otherwise monthly.")
+    granularity = ("Daily" if (params[2]-params[1]).days+1<=62 else "Monthly") if interval=="Auto" else interval
     price = c.number_input("Revenue per premium user-day (USD)", min_value=0.0,
                           max_value=1000.0, value=2.50, step=.25, disabled=not revenue_enabled)
     st.caption("Allocation = user-days × relative intensity; total API calls = 42 × active user-days. "
@@ -55,17 +58,23 @@ def fmt(value, digits=4):
     return "N/A" if pd.isna(value) else f"{currency} {value:,.{digits}f}"
 
 comparison = monthly_changes(daily)
-deltas = comparison[2] if comparison else {}
-def unit_note(key):
-    delta=deltas.get(key)
-    return f"{delta:+.2f}% MoM · modeled" if delta is not None and pd.notna(delta) else "No complete-month comparison"
-
+prior=prior_period((where,params,rev,currency),query)
+previous=None
+if prior.covered:
+    try:
+        previous=totals(daily_economics(query(billing_sql,prior.params,rev),multiplier,price))
+    except (ValueError,ArithmeticError):
+        # Demo operational telemetry is defined for 2025 only.
+        previous=None
+ratio_fields=("cost_per_active_day","cost_per_premium_day","cost_per_standard_day","cost_per_1000_calls")
 cover.cards([
-    ("Cost / Active User-Day",fmt(s.cost_per_active_day),unit_note("cost_per_active_day")),
-    ("Cost / Premium User-Day",fmt(s.cost_per_premium_day),unit_note("cost_per_premium_day")),
-    ("Cost / Standard User-Day",fmt(s.cost_per_standard_day),unit_note("cost_per_standard_day")),
-    ("Cost / 1,000 API Calls",fmt(s.cost_per_1000_calls),unit_note("cost_per_1000_calls")),
-])
+    ("Cost / Active User-Day",fmt(s.cost_per_active_day),"Modeled activity · aggregate ratio"),
+    ("Cost / Premium User-Day",fmt(s.cost_per_premium_day),"Modeled activity · aggregate ratio"),
+    ("Cost / Standard User-Day",fmt(s.cost_per_standard_day),"Modeled activity · aggregate ratio"),
+    ("Cost / 1,000 API Calls",fmt(s.cost_per_1000_calls),"Modeled activity · aggregate ratio"),
+],comparisons=[prior.indicator(s[key],previous[key] if previous is not None else None,True,
+                              reason="Comparable modeled telemetry is unavailable" if prior.covered and previous is None else None)
+               for key in ratio_fields])
 series=summarize(daily,granularity)
 labels={"cost_per_active_day":"All active users","cost_per_premium_day":"Premium users",
         "cost_per_standard_day":"Standard users"}

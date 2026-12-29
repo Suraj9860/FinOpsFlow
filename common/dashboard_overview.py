@@ -19,12 +19,15 @@ class DashboardOverview:
         self.charts_area = st.container(key="dashboard_cover_charts")
         self.insights_area = st.container(key="dashboard_cover_insights")
 
-    def cards(self, items):
+    def cards(self, items, comparisons=None):
         """Four (label, formatted value, explanatory note) triples."""
         if len(items) != 4:
             raise ValueError("Dashboard overview needs exactly four cards")
-        for col, item, tone in zip(self.cards_area.columns(4), items, TONES):
-            kpi(col, *item, tone, "")
+        comparisons = [None]*4 if comparisons is None else comparisons
+        if len(comparisons)!=4:
+            raise ValueError("Dashboard overview needs four comparison entries")
+        for col, item, tone, comparison in zip(self.cards_area.columns(4), items, TONES, comparisons):
+            kpi(col, *item, tone, "",comparison=comparison)
 
     def charts(self, primary, secondary, caption=None):
         left,right=self.charts_area.columns([3,2],gap="medium")
@@ -49,12 +52,12 @@ def empty_chart(title, message):
     return fig.update_layout(title=title,xaxis=dict(visible=False),yaxis=dict(visible=False))
 
 
-def trend_chart(months, values, currency, title, name="Net cost"):
+def trend_chart(months, values, currency, title, name="Net cost", daily=False):
     fig=go.Figure(go.Scatter(x=months,y=values,mode="lines+markers",name=name,
                   line=dict(color="#42d4ff",width=3),marker=dict(size=7,color="#69deff",line=dict(width=1,color="#c0f3ff")),
                   fill="tozeroy",fillcolor="rgba(124,77,255,.25)",
-                  hovertemplate="%{x|%b %Y}<br>"+currency+" %{y:,.2f}<extra></extra>"))
-    return fig.update_layout(title=title,showlegend=False,hovermode="x unified").update_xaxes(tickformat="%b %y").update_yaxes(tickprefix=currency+" ",tickformat="~s")
+                  hovertemplate=("%{x|%d %b %Y}<br>" if daily else "%{x|%b %Y}<br>")+currency+" %{y:,.2f}<extra></extra>"))
+    return fig.update_layout(title=title,showlegend=False,hovermode="x unified").update_xaxes(tickformat="%d %b" if daily else "%b %y").update_yaxes(tickprefix=currency+" ",tickformat="~s")
 
 
 def distribution_chart(labels, values, currency, title, center_label="Net cost"):

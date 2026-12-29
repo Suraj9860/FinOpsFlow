@@ -7,6 +7,7 @@ from common.optimization import scenario, growth, recommendation, priority_band
 from common.presentation import compact, COLORS, chart
 from common.dashboard_overview import DashboardOverview, distribution_chart, empty_chart
 from common.business_insights import optimization_insights, render_insights
+from common.smart_comparison import prior_period
 from common.sql_analytics import provenance
 
 ctx = filters()
@@ -15,7 +16,8 @@ overview_tab, actions_tab=st.tabs(["Cost optimization & savings", "FinOps Action
 with overview_tab:
     cover=DashboardOverview()
     money = lambda x: f'{currency} {x:,.2f}'
-    summary = query(f"SELECT sum(EffectiveCost) AS net, sum(CASE WHEN EffectiveCost>0 THEN EffectiveCost ELSE 0 END) AS positive, sum(CASE WHEN ChargeCategory='Credit' THEN EffectiveCost ELSE 0 END) AS credits FROM billing {where}", params, rev).iloc[0]
+    summary_sql=f"SELECT sum(EffectiveCost) AS net, sum(CASE WHEN EffectiveCost>0 THEN EffectiveCost ELSE 0 END) AS positive, sum(CASE WHEN ChargeCategory='Credit' THEN EffectiveCost ELSE 0 END) AS credits FROM billing {where}"
+    summary=query(summary_sql,params,rev).iloc[0]
     if pd.isna(summary.net):
         st.info('No billing records match these filters.'); st.stop()
     services = query(f'SELECT ProviderName AS provider, ServiceName AS service, sum(EffectiveCost) AS cost FROM billing {where} GROUP BY 1,2 ORDER BY cost DESC', params, rev)
@@ -89,12 +91,19 @@ with overview_tab:
     else:
         insight_scope["Scenario"] = "Unavailable under current controls"
     modeled=insight_scenario[3]["monthly_reduction_cents"]/100 if insight_scenario is not None else None
+    prior=prior_period(ctx,query)
+    previous=query(summary_sql,prior.params,rev).iloc[0] if prior.covered else None
     cover.cards([
         ("Net Effective Cost",compact(summary.net,currency),"Signed net effective cost · all selected dates"),
         ("Modeled Monthly Savings",compact(modeled,currency) if modeled is not None else "N/A",
          f"{insight_scenario[0]:%b %Y} · {insight_scenario[1]} · hypothetical" if insight_scenario is not None else "Set a valid monthly scenario below"),
         ("Positive Charge Cost",compact(summary.positive,currency),"Sum of positive effective charge rows"),
         ("Net Credit Cost",compact(summary.credits,currency),"Effective costs in the Credit category"),
+    ],comparisons=[
+        prior.indicator(summary.net,previous.net if previous is not None else None,True),
+        None,
+        prior.indicator(summary.positive,previous.positive if previous is not None else None,True),
+        None,
     ])
     if positive.empty:
         primary=empty_chart("Top Optimization Priorities","No positive net service groups")

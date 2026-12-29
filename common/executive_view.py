@@ -1,11 +1,14 @@
 import streamlit as st
 from hashlib import sha256
 import plotly.graph_objects as go
+import pandas as pd
 from common.premium_theme import kpi, insight_panels, palette
 from common.presentation import compact,money,chart,COLORS
 from common.executive_summary import calculate
 from common.business_insights import executive_insights
-from common.sql_analytics import query
+from common.sql_analytics import query, aggregate
+from common.smart_periods import previous_dates, period_label
+from common.smart_comparison import delta_indicator
 
 def render_executive(ctx,k,providers,services,monthly):
     where,params,rev,currency=ctx
@@ -21,9 +24,10 @@ def render_executive(ctx,k,providers,services,monthly):
         st.caption('Anomaly count uses robust baseline, 3.5 threshold, increases only; it is not a live alert count.')
     result=calculate(ctx,query,rate,budget)
     delta=result['delta']
-    note=f'{delta:+.1f}% vs preceding equal-length period' if delta is not None else 'Previous period coverage unavailable'
+    prior_label=period_label(*previous_dates(start,end))
+    spend_indicator=delta_indicator(delta,prior_label,lower_is_better=True)
     slots=cards_area.columns(4)
-    kpi(slots[0],'Total Cloud Spend',compact(result['total'],currency),note,'blue','☁')
+    kpi(slots[0],'Total Cloud Spend',compact(result['total'],currency),'Net effective spend · includes credits','blue','☁',comparison=spend_indicator)
     savings=result['savings']; month=result['scenario_month']
     kpi(slots[1],'Modeled Savings',compact(savings,currency) if savings is not None else 'N/A',
         f'{rate}% assumption · {month:%b %Y} / month' if month else 'Requires a fully observed calendar month','green','◉')
@@ -36,15 +40,21 @@ def render_executive(ctx,k,providers,services,monthly):
     mode=charts_area.radio('Cloud spend trend view',['Spend','Forecast'],horizontal=True,label_visibility='collapsed',key='trend_mode050')
     left,right=charts_area.columns([3,2],gap='medium')
     with left:
+        is_daily=mode=='Spend' and (end-start).days+1<=62
+        spend_series=aggregate('ChargePeriodStart',ctx).sort_values('category') if is_daily else monthly
+        if is_daily:
+            spend_series=(spend_series.set_index('category').reindex(pd.date_range(start,end,freq='D'))
+                          .rename_axis('category').reset_index())
+        tooltip_date='%d %b %Y' if is_daily else '%b %Y'
         fig=go.Figure()
-        fig.add_trace(go.Scatter(x=monthly.category,y=monthly.effective,mode='lines+markers',name='Effective spend',line=dict(color='#42d4ff',width=3),marker=dict(size=7,color='#69deff',line=dict(width=1,color='#c0f3ff')),fill='tozeroy',fillcolor='rgba(124,77,255,.25)',hovertemplate='%{x|%b %Y}<br>'+currency+' %{y:,.2f}<extra></extra>'))
+        fig.add_trace(go.Scatter(x=spend_series.category,y=spend_series.effective,mode='lines+markers',name='Effective spend',line=dict(color='#42d4ff',width=3),marker=dict(size=7,color='#69deff',line=dict(width=1,color='#c0f3ff')),fill='tozeroy',fillcolor='rgba(124,77,255,.25)',hovertemplate='%{x|'+tooltip_date+'}<br>'+currency+' %{y:,.2f}<extra></extra>'))
         if mode=='Forecast':
             predictions=result['projection']
             if predictions:
                 fig.add_trace(go.Scatter(x=[x[0] for x in predictions],y=[float(x[1]) for x in predictions],name='3-month average projection',mode='lines+markers',line=dict(color='#bb91ff',dash='dash',width=3)))
             else: st.caption('Forecast needs three consecutive fully observed months across selected providers.')
-        fig.update_layout(title='Cloud Spend Trend'+(' · illustrative forecast' if mode=='Forecast' else ''),hovermode='x unified',showlegend=mode=='Forecast',yaxis_title=None,xaxis_title=None,legend=dict(orientation='h',y=-.2))
-        fig.update_xaxes(tickformat='%b %y',automargin=True)
+        fig.update_layout(title='Cloud Spend Trend'+(' · illustrative forecast' if mode=='Forecast' else ' · daily' if is_daily else ''),hovermode='x unified',showlegend=mode=='Forecast',yaxis_title=None,xaxis_title=None,legend=dict(orientation='h',y=-.2))
+        fig.update_xaxes(tickformat='%d %b' if is_daily else '%b %y',automargin=True)
         fig.update_yaxes(tickprefix=currency+' ',tickformat='~s',automargin=True)
         chart(fig,285)
     with right:
