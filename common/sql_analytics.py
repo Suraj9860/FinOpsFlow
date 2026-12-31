@@ -43,7 +43,7 @@ def dataset_controls(container):
     if imported is not None:
         if container.button('Remove import',help='Remove session-only imported billing and associated saved actions/reports'):
             st.session_state['upload_epoch050']=st.session_state.get('upload_epoch050',0)+1
-            for key in ('imported_billing050','pending_import050','active_dataset050','switch_to_import050','finops049_actions','finops048_insight_reports'):
+            for key in ('imported_billing050','pending_import050','active_dataset050','switch_to_import050','finops049_actions','finops048_insight_reports','finops053_management_reports'):
                 st.session_state.pop(key,None)
             st.rerun()
 

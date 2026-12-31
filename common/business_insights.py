@@ -321,7 +321,8 @@ def csv_report(rows):
     return out.getvalue().encode("utf-8-sig")
 
 
-def render_insights(page, params, revision, basis, scope, findings):
+def render_insights(page, params, revision, basis, scope, findings, *,
+                    report_container=None, kpis=(), tables=(), full_scope=True, scope_reason=""):
     import streamlit as st
     st.divider()
     st.header("Business insights & recommended actions")
@@ -341,19 +342,10 @@ def render_insights(page, params, revision, basis, scope, findings):
             st.markdown("**Business impact**")
             st.write(row["business_impact"])
     from common.sql_analytics import provenance
-    report=make_report(page,params,revision,basis,scope,findings,provenance=provenance())
-    key="finops048_insight_reports"
-    snapshots=dict(st.session_state.get(key,{}))
-    snapshots[page]=report
-    st.session_state[key]=snapshots
-    combined=combine_reports(snapshots,revision)
-    visited=len({row["dashboard"] for row in combined})
-    a,b=st.columns(2)
-    slug=page.lower().replace(" ","_")
-    a.download_button("Export this dashboard's insights",csv_report(report),
-                      f"finopsflow_insights_{slug}.csv","text/csv",key="insights048_"+slug)
-    b.download_button(f"Export visited dashboards ({visited}/6)",csv_report(combined),
-                      "finopsflow_visited_dashboard_insights.csv","text/csv",key="insights048_combined_"+slug)
-    st.caption("The combined CSV includes each visited dashboard's last successful report in "
-               "this browser session for the current warehouse version. Filters and assumptions may "
-               "differ between pages; each CSV row records its own scope and generation time.")
+    from common.management_reporting import make_snapshot, render_report_controls
+    source=provenance()
+    report=make_report(page,params,revision,basis,scope,findings,provenance=source)
+    snapshot=make_snapshot(page,params,revision,source,basis,scope,report,
+                           kpis=kpis,tables=tables,full_scope=full_scope,scope_reason=scope_reason)
+    render_report_controls(report_container if report_container is not None else st.container(),
+                           snapshot,st.session_state)

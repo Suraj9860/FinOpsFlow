@@ -44,4 +44,6 @@ with controls:
 with header:
     st.title(selected.title)
     st.caption(subtitles[selected.title]+' · '+provenance())
+from common.management_reporting import invalidate_page
+invalidate_page(st.session_state,selected.title)
 selected.run()

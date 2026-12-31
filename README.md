@@ -1,6 +1,6 @@
 # FinOpsFlow — Cloud Cost Intelligence & Unit Economics Engine
 
-**Version 0.5.2** | Developed by Suraj Molawade
+**Version 0.5.3** | Developed by Suraj Molawade
 
 Interactive multi-cloud FinOps analytics built with Python, SQL, DuckDB, Streamlit and Plotly.
 
@@ -42,11 +42,29 @@ or nonpositive-baseline metrics are not given misleading percentages.
 ## Business insights and reporting
 
 Each dashboard explains its currently displayed findings, recommended actions and
-expected business impact. Download a standardized CSV for the current page or
-combine the last successful reports from the pages visited in this session.
-Every row records its date range, providers, cost basis, assumptions, warehouse
-revision and generation time. Combined reports may contain different page filters;
-they are not a recalculation of every dashboard under one shared filter.
+expected business impact. Open **Management reports & exports** to download
+the current dashboard as a standalone, print-ready HTML report or a CSV of
+its business insights. Open the HTML file in your browser and use Ctrl+P →
+Save as PDF for a printable copy.
+
+Visit the six dashboards under the same billing filters to build a consolidated
+report. The report includes the last successfully rendered snapshot of each
+compatible dashboard, matching dataset revision, currency, date range and
+providers. Narrowed resource/service or anomaly drill-downs are downloadable
+individually but do not contribute to the consolidated report. The readiness
+table explains which snapshots are missing, narrowed or mismatched. Reports
+are labeled partial until all six are available; imported billing without
+unit-economics telemetry may therefore remain partial. Snapshots include
+displayed KPIs, cost basis, assumptions, findings, next actions and time of
+generation. They do not recalculate unseen pages or add unlike metrics together.
+
+### Billing data quality
+
+Cloud Cost Analysis includes a scoped data-quality panel with observed date
+coverage, missing provider-days and date intervals, unassigned ownership and
+signed net unassigned costs. Coverage describes observations within the selected
+scope, not a guarantee of source completeness or a finding of billing error.
+The panel includes CSV exports for all provider coverage and missing intervals.
 
 ## Run locally
 

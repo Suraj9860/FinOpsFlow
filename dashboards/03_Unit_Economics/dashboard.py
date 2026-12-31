@@ -145,4 +145,4 @@ render_insights("Unit Economics", params, rev, "Effective cost",
      "Full provider scope": full_provider_scope, "Premium intensity": multiplier,
      "Premium price per user-day USD": price if revenue_enabled else "Disabled",
      "Trend interval": granularity},
-    findings)
+    findings,report_container=cover.report_area,kpis=cover.report_kpis)

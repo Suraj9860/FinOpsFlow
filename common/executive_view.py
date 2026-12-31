@@ -9,6 +9,7 @@ from common.business_insights import executive_insights
 from common.sql_analytics import query, aggregate
 from common.smart_periods import previous_dates, period_label
 from common.smart_comparison import delta_indicator
+from common.management_reporting import kpi_snapshot, report_table
 
 def render_executive(ctx,k,providers,services,monthly):
     where,params,rev,currency=ctx
@@ -17,6 +18,7 @@ def render_executive(ctx,k,providers,services,monthly):
     cards_area=st.container()
     charts_area=st.container()
     insights_area=st.container()
+    report_area=st.container()
     with st.expander('Executive assumptions · savings scenario & budget',expanded=False):
         a,b=st.columns(2)
         rate=a.slider('Hypothetical reduction (%)',0,50,10,key='executive_rate050',help='Applied to five largest positive-net provider/service groups in latest fully selected and observed month; not confirmed savings.')
@@ -26,17 +28,20 @@ def render_executive(ctx,k,providers,services,monthly):
     delta=result['delta']
     prior_label=period_label(*previous_dates(start,end))
     spend_indicator=delta_indicator(delta,prior_label,lower_is_better=True)
-    slots=cards_area.columns(4)
-    kpi(slots[0],'Total Cloud Spend',compact(result['total'],currency),'Net effective spend · includes credits','blue','☁',comparison=spend_indicator)
     savings=result['savings']; month=result['scenario_month']
-    kpi(slots[1],'Modeled Savings',compact(savings,currency) if savings is not None else 'N/A',
-        f'{rate}% assumption · {month:%b %Y} / month' if month else 'Requires a fully observed calendar month','green','◉')
-    util=result['utilization']
-    kpi(slots[2],'Budget Utilization',f'{util:.1f}%' if util is not None else '—',
-        ('Set budget in assumptions' if budget<=0 else 'Incomplete provider coverage' if util is None else 'Over budget' if util>100 else 'Within selected-period budget'),'purple','◎')
-    flagged=result['flagged']
-    kpi(slots[3],'Flagged Anomaly Days',str(flagged) if flagged is not None else 'N/A',
-        f'{result["coverage"]} evaluated days · robust baseline','amber','⚠')
+    util=result['utilization']; flagged=result['flagged']
+    items=[
+        ('Total Cloud Spend',compact(result['total'],currency),'Net effective spend · includes credits'),
+        ('Modeled Savings',compact(savings,currency) if savings is not None else 'N/A',
+         f'{rate}% assumption · {month:%b %Y} / month' if month else 'Requires a fully observed calendar month'),
+        ('Budget Utilization',f'{util:.1f}%' if util is not None else '—',
+         'Set budget in assumptions' if budget<=0 else 'Incomplete provider coverage' if util is None else 'Over budget' if util>100 else 'Within selected-period budget'),
+        ('Flagged Anomaly Days',str(flagged) if flagged is not None else 'N/A',
+         f'{result["coverage"]} evaluated days · robust baseline'),
+    ]
+    comparisons=[spend_indicator,None,None,None]
+    for col,item,tone,comparison in zip(cards_area.columns(4),items,('blue','green','purple','amber'),comparisons):
+        kpi(col,*item,tone,'',comparison=comparison)
     mode=charts_area.radio('Cloud spend trend view',['Spend','Forecast'],horizontal=True,label_visibility='collapsed',key='trend_mode050')
     left,right=charts_area.columns([3,2],gap='medium')
     with left:
@@ -54,6 +59,8 @@ def render_executive(ctx,k,providers,services,monthly):
                 fig.add_trace(go.Scatter(x=[x[0] for x in predictions],y=[float(x[1]) for x in predictions],name='3-month average projection',mode='lines+markers',line=dict(color='#bb91ff',dash='dash',width=3)))
             else: st.caption('Forecast needs three consecutive fully observed months across selected providers.')
         fig.update_layout(title='Cloud Spend Trend'+(' · illustrative forecast' if mode=='Forecast' else ' · daily' if is_daily else ''),hovermode='x unified',showlegend=mode=='Forecast',yaxis_title=None,xaxis_title=None,legend=dict(orientation='h',y=-.2))
+        if is_daily:
+            fig.update_xaxes(range=[pd.Timestamp(start)-pd.Timedelta(days=1),pd.Timestamp(end)+pd.Timedelta(days=1)])
         fig.update_xaxes(tickformat='%d %b' if is_daily else '%b %y',automargin=True)
         fig.update_yaxes(tickprefix=currency+' ',tickformat='~s',automargin=True)
         chart(fig,285)
@@ -80,6 +87,7 @@ def render_executive(ctx,k,providers,services,monthly):
               f'{money(savings,currency)} modeled monthly reduction in {month:%B %Y}, applying a hypothetical {rate}% to up to five positive-net service groups.',
               f'Investigate {lead["provider"]} / {lead["service"]}; {lead["investigation"]} Validate utilization and pricing before change.',
               'Scenario only, not verified savings.'),*findings[1:]]
+    report_findings=[dict(row) for row in findings]
     # Concise cover-page findings; the complete evidence narrative and exports remain below.
     findings[0] = dict(findings[0],business_insight=f"{int(k.records):,} billing records represent {compact(k.effective,currency)} in net effective spend. Accounting differences are not verified savings.")
     if savings is not None:
@@ -92,3 +100,14 @@ def render_executive(ctx,k,providers,services,monthly):
     a,b=insights_area.columns([1,1.12],gap='medium')
     insight_panels(a,b,findings)
     insights_area.caption('Net effective cost includes credits. Trend buckets may be partial; modeled reductions and anomaly flags are investigation aids.')
+
+    tables=(report_table("Provider spending in selected scope",[
+        {"Provider":r.category,"Billed cost":money(r.billed,currency),
+         "Net effective cost":money(r.effective,currency),"Charge rows":f"{int(r.records):,}"}
+        for r in providers.itertuples(index=False)],note="Signed amounts; billed minus effective cost is not verified savings."),)
+    assumptions={"Analysis":"Selected-period overview; separate detailed reports retain their own controls",
+                 "Hypothetical reduction (%)":rate,"Scenario month":month.strftime("%B %Y") if month else "Unavailable",
+                 "Selected-period budget":money(budget,currency) if budget>0 else "Not configured",
+                 "Anomaly policy":"Robust baseline; threshold 3.5; increases only",
+                 "Trend view":mode}
+    return report_area,kpi_snapshot(items,comparisons),assumptions,report_findings,tables,delta

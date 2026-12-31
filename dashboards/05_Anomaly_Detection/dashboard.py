@@ -205,4 +205,5 @@ render_insights("Anomaly Detection", params, rev, basis_label,
      "Robust threshold": threshold, "Isolation Forest training sensitivity": contamination,
      "Review direction": direction, "Minimum absolute difference": minimum,
      "Observed days": observed, "Evaluated days": eligible},
-    findings)
+    findings,report_container=cover.report_area,kpis=cover.report_kpis,
+    full_scope=level=="All selected providers",scope_reason="Anomaly review is limited to "+str(scope_label))

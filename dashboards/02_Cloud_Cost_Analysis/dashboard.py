@@ -10,6 +10,8 @@ from common.drilldown import narrow, concentration
 from common.dashboard_overview import DashboardOverview, trend_chart, distribution_chart
 from common.business_insights import cloud_insights, render_insights
 from common.smart_comparison import prior_period
+from common.data_quality import analyze_quality, render_quality, QUALITY_NOTE, money as quality_money
+from common.management_reporting import report_table
 
 cover=DashboardOverview()
 
@@ -19,9 +21,11 @@ with st.expander('Billing Data Hub · Import CSV or Parquet'):
     render_import()
 ctx=filters(); where,params,rev,currency=ctx
 insight_params = tuple(params)
+quality=analyze_quality(ctx,query)
+quality_providers,quality_gaps=render_quality(quality,st.container())
 with st.expander('Resource drill-down & cost measure',expanded=False):
     st.subheader('Resource drill-down')
-    st.caption('Filters apply to every chart and export on this page. Empty selection means all available values.')
+    st.caption('Filters apply to resource analysis charts and exports; the data quality panel describes the global billing scope before drill-down. Empty selection means all available values.')
     dimensions=[('ServiceName','Services'), ('RegionName','Regions'), ('BusinessUnit','Business units'), ('ResourceId','Resources')]
     def reset_drill():
         for dimension,_ in dimensions:
@@ -107,5 +111,14 @@ if k.billed is not None and __import__('pandas').notna(k.billed):
 insight_drills = {label: list(st.session_state.get("drill_"+dimension, [])) or "All"
                   for dimension,label in dimensions}
 render_insights("Cloud Cost Analysis", insight_params, rev, measure.title()+" cost",
-    {"Drill-down filters": insight_drills, "Analysis": "Provider/service/resource groups"},
-    findings)
+    {"Drill-down filters": insight_drills, "Analysis": "Provider/service/resource groups",
+     "Data quality scope":"Global billing filters before resource drill-down",
+     "Observed billing days":f"{quality.observed_days}/{quality.days}",
+     "Missing all-provider days":quality.missing_days,"Missing provider-days":quality.missing_provider_days,
+     "Unassigned charge rows":f"{quality.unassigned_rows:,} of {quality.charge_rows:,}",
+     "Net unassigned effective cost":quality_money(quality.net_unassigned,currency)},
+    findings,report_container=cover.report_area,kpis=cover.report_kpis,
+    full_scope=tuple(params)==insight_params,scope_reason="Resource drill-down filters are applied",
+    tables=(report_table("Observed provider billing coverage",quality_providers,note=QUALITY_NOTE),
+            report_table("Missing date intervals (global billing scope)",quality_gaps,limit=30,
+                         note="A missing row is not verified zero cost or an ingestion error.")))

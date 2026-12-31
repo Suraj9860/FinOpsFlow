@@ -118,7 +118,7 @@ with overview_tab:
     findings=optimization_insights(services,insight_scenario,currency)
     cover.insights(findings)
     render_insights("Cost Optimization", params, rev, insight_basis,
-        insight_scope, findings)
+        insight_scope, findings,report_container=cover.report_area,kpis=cover.report_kpis)
 
 with actions_tab:
     from common.action_center_view import render_action_center

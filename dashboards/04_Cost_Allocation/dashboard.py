@@ -153,4 +153,4 @@ render_budget(where, params, rev, currency, basis)
 render_insights("Cost Allocation", params, rev, basis_label,
     {"Allocation method": method, "Custom weights": custom,
      "Analysis": "Showback results; separate budget monitoring controls and export"},
-    findings)
+    findings,report_container=cover.report_area,kpis=cover.report_kpis)

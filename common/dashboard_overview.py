@@ -9,6 +9,7 @@ import streamlit as st
 
 from common.premium_theme import kpi, insight_panels, palette
 from common.presentation import chart, compact, COLORS, SERIES
+from common.management_reporting import kpi_snapshot
 
 TONES = ("blue","green","purple","amber")
 
@@ -18,6 +19,8 @@ class DashboardOverview:
         self.cards_area = st.container()
         self.charts_area = st.container(key="dashboard_cover_charts")
         self.insights_area = st.container(key="dashboard_cover_insights")
+        self.report_area = st.container()
+        self.report_kpis = ()
 
     def cards(self, items, comparisons=None):
         """Four (label, formatted value, explanatory note) triples."""
@@ -26,6 +29,7 @@ class DashboardOverview:
         comparisons = [None]*4 if comparisons is None else comparisons
         if len(comparisons)!=4:
             raise ValueError("Dashboard overview needs four comparison entries")
+        self.report_kpis=kpi_snapshot(items,comparisons)
         for col, item, tone, comparison in zip(self.cards_area.columns(4), items, TONES, comparisons):
             kpi(col, *item, tone, "",comparison=comparison)
 
@@ -57,6 +61,9 @@ def trend_chart(months, values, currency, title, name="Net cost", daily=False):
                   line=dict(color="#42d4ff",width=3),marker=dict(size=7,color="#69deff",line=dict(width=1,color="#c0f3ff")),
                   fill="tozeroy",fillcolor="rgba(124,77,255,.25)",
                   hovertemplate=("%{x|%d %b %Y}<br>" if daily else "%{x|%b %Y}<br>")+currency+" %{y:,.2f}<extra></extra>"))
+    if daily and len(months):
+        dates=pd.to_datetime(months)
+        fig.update_xaxes(range=[dates.min()-pd.Timedelta(days=1),dates.max()+pd.Timedelta(days=1)])
     return fig.update_layout(title=title,showlegend=False,hovermode="x unified").update_xaxes(tickformat="%d %b" if daily else "%b %y").update_yaxes(tickprefix=currency+" ",tickformat="~s")
 
 

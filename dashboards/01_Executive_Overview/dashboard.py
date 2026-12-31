@@ -16,7 +16,7 @@ providers=aggregate('ProviderName',ctx)
 monthly=aggregate("date_trunc('month', ChargePeriodStart)",ctx).sort_values('category')
 services=aggregate('ServiceName',ctx)
 from common.executive_view import render_executive
-render_executive(ctx,k,providers,services,monthly)
+report_area,report_kpis,report_assumptions,report_findings,report_tables,executive_delta=render_executive(ctx,k,providers,services,monthly)
 st.divider()
 st.header('Detailed financial analysis')
 days=(params[2]-params[1]).days+1
@@ -32,12 +32,11 @@ st.caption('Billed minus effective cost is an accounting difference, not verifie
 st.subheader('Period comparison')
 full = complete_months(monthly, params[1], params[2])
 prev_start, prev_end = previous_window(params[1], params[2])
-prior = query('SELECT count(*) AS records, sum(EffectiveCost) AS effective FROM billing'+where, (currency, prev_start, prev_end, *params[3:]), rev).iloc[0]
 bounds = query('SELECT min(ChargePeriodStart) AS lo, max(ChargePeriodStart) AS hi FROM billing WHERE BillingCurrency=? AND ProviderName IN ('+','.join('?' for _ in params[3:])+')', (currency,*params[3:]), rev).iloc[0]
 a,b,c = st.columns(3)
 change = growth_percent(full.iloc[-1].effective, full.iloc[-2].effective) if len(full)>=2 and full.iloc[-1].category.to_period('M')-1 == full.iloc[-2].category.to_period('M') else None
 a.metric('Latest complete month growth', f'{change:+.2f}%' if change is not None else 'N/A')
-comparison = growth_percent(k.effective, prior.effective) if prior.records and pd.notna(bounds.lo) and bounds.lo.date()<=prev_start else None
+comparison = executive_delta
 b.metric('Previous equal-length period growth', f'{comparison:+.2f}%' if comparison is not None else 'N/A', help=f'Comparison: {prev_start} to {prev_end}; unavailable if history is insufficient or baseline is nonpositive.')
 ytd_start = params[2].replace(month=1,day=1)
 ytd = query('SELECT count(*) AS records,sum(EffectiveCost) AS effective FROM billing'+where,(currency,ytd_start,params[2],*params[3:]),rev).iloc[0]
@@ -85,5 +84,4 @@ render_budget_planning(ctx)
 # FinOpsFlow v0.4.8: business insights and reporting
 from common.business_insights import executive_insights, render_insights
 render_insights("Executive Overview", params, rev, "Effective and billed cost",
-    {"Analysis": "Selected-period overview; separate variance and forecast reports retain their own controls"},
-    executive_insights(k, providers, services, monthly, currency))
+    report_assumptions,report_findings,report_container=report_area,kpis=report_kpis,tables=report_tables)
