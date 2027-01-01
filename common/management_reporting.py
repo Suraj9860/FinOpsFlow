@@ -220,7 +220,7 @@ def html_report(snapshots, current, consolidated=False, statuses=None, now=None)
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'
             f'<title>{_e(title)} | FinOpsFlow</title><style>{STYLE}</style></head><body><main><header><div class="brand">FinOps<span>Flow</span></div><h1>{_e(title)}</h1>'
-            f'<p class="muted">Cloud Financial Intelligence · v0.5.3</p></header><div class="scope">{meta}</div>{status_html}<div class="notice">{_e(disclaimer)}</div>'
+            f'<p class="muted">Cloud Financial Intelligence · v0.5.4</p></header><div class="scope">{meta}</div>{status_html}<div class="notice">{_e(disclaimer)}</div>'
             f'{"".join(sections)}<footer>FinOpsFlow · Designed & developed by Suraj Molawade. Open this file in a browser and choose Print / Save as PDF.</footer></main></body></html>').encode("utf-8")
 
 
@@ -237,9 +237,9 @@ def render_report_controls(container,snapshot,state):
         st.caption("Export the displayed KPIs, scope, findings and recommendations. Open the HTML in a browser and use Ctrl+P → Save as PDF.")
         a,b=st.columns(2)
         a.download_button("Download dashboard report (HTML)",html_report((snapshot,),snapshot.scope),
-                          f"finopsflow_{slug}_report.html","text/html",key="report053_html_"+slug)
+                          f"finopsflow_{slug}_report.html","text/html",key="report053_html_"+slug,on_click="ignore")
         b.download_button("Export dashboard insights (CSV)",csv_report(snapshot.rows),
-                          f"finopsflow_insights_{slug}.csv","text/csv",key="report053_csv_"+slug)
+                          f"finopsflow_insights_{slug}.csv","text/csv",key="report053_csv_"+slug,on_click="ignore")
         st.subheader(f"Consolidated report · {len(matched)}/6 ready")
         if len(matched)==6:
             st.success("All six dashboards match the current billing scope.")
@@ -251,9 +251,9 @@ def render_report_controls(container,snapshot,state):
             rows=[r for s in matched for r in s.rows]
             a,b=st.columns(2)
             a.download_button(f"Download matching report ({len(matched)}/6)",html_report(matched,snapshot.scope,True,status),
-                              "finopsflow_consolidated_report.html","text/html",key="report053_combined_html_"+slug)
+                              "finopsflow_consolidated_report.html","text/html",key="report053_combined_html_"+slug,on_click="ignore")
             b.download_button("Export matching insights (CSV)",csv_report(rows),
-                              "finopsflow_matching_dashboard_insights.csv","text/csv",key="report053_combined_csv_"+slug)
+                              "finopsflow_matching_dashboard_insights.csv","text/csv",key="report053_combined_csv_"+slug,on_click="ignore")
         else:
             st.info("No full-scope dashboard snapshots are available yet.")
         st.caption("Reports use each dashboard's most recent successful render in this session. Cost bases and analytical assumptions can differ and remain labeled. Reports are not recalculated in the background.")

@@ -1,6 +1,6 @@
 # FinOpsFlow — Cloud Cost Intelligence & Unit Economics Engine
 
-**Version 0.5.3** | Developed by Suraj Molawade
+**Version 0.5.4** | Developed by Suraj Molawade
 
 Interactive multi-cloud FinOps analytics built with Python, SQL, DuckDB, Streamlit and Plotly.
 
@@ -38,6 +38,27 @@ each day evaluated under the same policy. This coverage rule cannot verify
 that a source export contains every intended charge. Directional labels show
 change, not a verified savings outcome. Modeled scenarios and other incompatible
 or nonpositive-baseline metrics are not given misleading percentages.
+
+## Interactive analytics and performance
+
+- In Executive Overview, select **Provider comparison** beside Spend and Forecast.
+  Compare up to eight providers from the global billing selection, switch between
+  effective and billed cost, and export observed time buckets. The trend uses daily,
+  monthly or yearly buckets based on the selected range. Missing observations stay
+  blank, signed amounts include credits and the hover details identify observed
+  days versus selected days. The portfolio KPIs and provider distribution retain
+  the full global scope; the comparison is an additional scoped analytical view.
+- In Cloud Cost Analysis, the **Interactive Cost Explorer** ranks providers,
+  services, regions, departments, resources and charge categories by highest net
+  cost, absolute net cost or lowest net cost. Choose a top-category bar or use the
+  category menu to examine its provider/service or provider/region breakdown and
+  download the detailed CSV. The explorer honors existing resource filters and
+  does not change the portfolio scope. Investigations are not confirmed savings.
+- Only the active explorer dimension is queried and plotted; changing explorer
+  widgets reruns its Streamlit fragment instead of the entire dashboard. Report
+  and explorer exports avoid unnecessary dashboard reruns. The synthetic data
+  query cache has a bounded size; imported billing queries remain session-isolated.
+  No new dependencies or dashboard pages are introduced.
 
 ## Business insights and reporting
 

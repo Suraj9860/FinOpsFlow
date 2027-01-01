@@ -96,6 +96,20 @@ def apply_theme():
       box-shadow:0 8px 20px var(--fo-shadow);overflow:hidden;
     }
     [data-testid="stDataFrame"] {border:1px solid var(--fo-border);border-radius:10px;overflow:hidden;}
+    [data-testid="stDataFrame"] {box-shadow:0 5px 14px var(--fo-shadow);}
+    [data-testid="stSelectbox"] [data-baseweb="select"]>div,
+    [data-testid="stMultiSelect"] [data-baseweb="select"]>div {border-radius:9px;min-height:42px;}
+    [data-baseweb="tag"] {background:#2477b84a!important;color:var(--fo-text)!important;border:1px solid #267bb8;}
+    [data-baseweb="tag"] span {color:var(--fo-text)!important;}
+    [data-baseweb="popover"] [role="listbox"] {background:var(--fo-surface)!important;color:var(--fo-text)!important;}
+    [data-baseweb="popover"] [role="option"] {color:var(--fo-text)!important;}
+    [data-baseweb="popover"] [role="option"]:hover {background:var(--fo-panel)!important;}
+    [data-testid="stButton"] button:focus-visible,[data-testid="stDownloadButton"] button:focus-visible,
+    [data-testid="stPopoverButton"]:focus-visible {outline:2px solid #25b8ff;outline-offset:2px;}
+    [data-testid="stTabs"] [role="tablist"] {gap:8px;border-bottom:1px solid var(--fo-border);}
+    [data-testid="stTabs"] button[role="tab"] {color:var(--fo-muted);font-weight:550;}
+    [data-testid="stTabs"] button[aria-selected="true"] {color:var(--fo-text);}
+
     [data-testid="stVerticalBlockBorderWrapper"]>div,[data-testid="stExpander"] details{
       border-color:var(--fo-border);border-radius:12px;
     }

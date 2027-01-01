@@ -12,6 +12,7 @@ from common.business_insights import cloud_insights, render_insights
 from common.smart_comparison import prior_period
 from common.data_quality import analyze_quality, render_quality, QUALITY_NOTE, money as quality_money
 from common.management_reporting import report_table
+from common.cost_explorer import render_cost_explorer
 
 cover=DashboardOverview()
 
@@ -82,17 +83,8 @@ if share is not None:
     lead=resources.iloc[0]
     st.write(f'Investigate {lead.provider} / {lead.service} / {lead.resource}: {money(lead[measure],currency)}. Compare usage and pricing before proposing savings.')
 st.dataframe(resources.head(20),hide_index=True,width="stretch")
-st.download_button('Export filtered resource summary',safe_csv(resources),'filtered_resource_cost.csv','text/csv')
-limit=st.selectbox('Number of categories',[10,20,50])
-for tab,dimension in zip(st.tabs(['Services','Regions','Departments','Resources','Charge categories']),['ServiceName','RegionName','BusinessUnit','ResourceId','ChargeCategory']):
-    with tab:
-        data=aggregate(dimension,ctx).sort_values(measure,ascending=False)
-        if data.empty: st.warning('No matching records'); continue
-        top=data.head(limit)
-        chart(px.bar(top,x=measure,y='category',orientation='h',color=measure,color_continuous_scale='Blues',title=f'Top {len(top)} by {measure} cost',labels={'category':dimension,measure:f'Cost ({currency})'}).update_yaxes(autorange='reversed'),max(340,min(950,len(top)*24+100)))
-        st.write(f'Highest net cost: **{top.iloc[0].category}** — {money(top.iloc[0][measure],currency)}.')
-        st.dataframe(data,hide_index=True,width="stretch")
-        st.download_button('Export summary',safe_csv(data),f'{dimension}_cost.csv','text/csv',key=dimension)
+st.download_button('Export filtered resource summary',safe_csv(resources),'filtered_resource_cost.csv','text/csv',on_click='ignore')
+render_cost_explorer(ctx,measure)
 st.subheader('Cost allocation flow')
 col={'effective':'EffectiveCost','billed':'BilledCost'}[measure]
 flow=query(f'SELECT ProviderName AS provider, BusinessUnit AS unit, sum({col}) AS cost FROM billing'+where+' GROUP BY 1,2',params,rev)

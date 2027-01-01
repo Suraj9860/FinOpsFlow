@@ -25,4 +25,7 @@ def chart(fig,height=340,**kwargs):
                       hoverlabel=dict(bgcolor=p['surface'],font_color=p['text'],bordercolor=p['border']))
     fig.update_xaxes(gridcolor=p['grid'],zerolinecolor=p['grid'],automargin=True)
     fig.update_yaxes(gridcolor=p['grid'],zerolinecolor=p['grid'],automargin=True)
-    st.plotly_chart(fig, width="stretch",theme=None, config={'displaylogo':False,'responsive':True},**kwargs)
+    config={'displaylogo':False,'responsive':True,
+            'modeBarButtonsToRemove':['lasso2d','select2d'] if kwargs.get('on_select') is None else ['lasso2d']}
+    fig.update_layout(hoverlabel=dict(namelength=-1),legend=dict(font=dict(size=11)))
+    return st.plotly_chart(fig, width="stretch",theme=None, config=config,**kwargs)

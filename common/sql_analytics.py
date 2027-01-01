@@ -11,7 +11,7 @@ def selected_import():
 def provenance():
     return 'User-imported billing (unverified source)' if selected_import() is not None else 'Synthetic development billing'
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, max_entries=256)
 def _demo_query(sql, params=(), revision=0):
     with duckdb.connect(str(DB), read_only=True) as con:
         return con.execute(sql, list(params)).df()
